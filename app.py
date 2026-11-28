@@ -277,8 +277,7 @@ if predict:
                 </div>
                 """, unsafe_allow_html=True)
 
-            else:
-                if strategy["type"] == "ml":
+            if strategy["type"] == "ml":
                     # Tree-Based: use real model
                     try:
                         models = load_models()
