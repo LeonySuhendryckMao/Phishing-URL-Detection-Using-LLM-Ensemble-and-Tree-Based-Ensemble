@@ -56,8 +56,6 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 """, unsafe_allow_html=True)
 
 # ── Constants ─────────────────────────────────────────────────────
-EMBEDDING_DIM = 64
-
 FEATURE_COLS = [
     'URLLength', 'DomainLength', 'CharContinuationRate',
     'TLDLegitimateProb', 'TLDLength', 'NoOfSubDomain',
@@ -90,34 +88,20 @@ STRATEGY_META = {
     "🌲 Tree-Based Ensemble":                   {"acc": 98.90, "prec": 99.20, "rec": 98.60, "f1": 98.90, "type": "ml"},
 }
 
-# ── Load models & char2vec (numpy, no gensim needed) ─────────────
+# ── Load models ───────────────────────────────────────────────────
 @st.cache_resource
 def load_models():
     rf  = joblib.load('models/rf_model.pkl')
     dt  = joblib.load('models/dt_model.pkl')
     xgb = joblib.load('models/xgb_model.pkl')
+    return {'Random Forest': rf, 'Decision Tree': dt, 'XGBoost': xgb}
 
-    # Load char2vec sebagai numpy array — tidak butuh gensim
-    vectors = np.load('models/char2vec_vectors.npy')
-    with open('models/char2vec_vocab.txt', 'r') as f:
-        vocab = f.read().splitlines()
-    char2vec = dict(zip(vocab, vectors))  # {'a': array([...]), 'b': array([...]), ...}
-
-    return {'Random Forest': rf, 'Decision Tree': dt, 'XGBoost': xgb}, char2vec
-
-# ── Char2Vec embedding (identik logikanya dengan Colab) ───────────
-def url_to_embedding(url, char2vec, embedding_dim=EMBEDDING_DIM):
-    chars = list(str(url).lower().strip())
-    vecs  = [char2vec[c] for c in chars if c in char2vec]
-    return np.mean(vecs, axis=0) if vecs else np.zeros(embedding_dim)
-
-# ── Extract features (URL-only, no HTTP request) ──────────────────
-def extract_features(url, char2vec):
+# ── Extract features (36 fitur, URL-only, no HTTP request) ────────
+def extract_features(url):
     parsed = urlparse(url)
     domain = parsed.netloc
     full   = url
 
-    # ── 36 fitur numerik ─────────────────────────────────────────
     features = {}
     features['URLLength']                  = len(full)
     features['DomainLength']               = len(domain)
@@ -136,26 +120,18 @@ def extract_features(url, char2vec):
     features['IsHTTPS']                    = 1 if parsed.scheme == 'https' else 0
     features['NoOfAmpersandInURL']         = full.count('&')
 
-    # HTML features default 0 (tidak ada HTTP request)
+    # HTML features default 0 — tidak ada HTTP request
     for col in FEATURE_COLS:
         if col not in features:
             features[col] = 0
 
-    # Build & log-transform DataFrame (36 fitur)
+    # Build DataFrame & log-transform — 36 fitur, sama persis dengan training
     row    = {col: features.get(col, 0) for col in FEATURE_COLS}
     df_num = pd.DataFrame([row])
     for col in LOG_COLS:
         df_num[col] = np.log1p(df_num[col])
 
-    # ── 64 dim Char2Vec embedding ─────────────────────────────────
-    embedding     = url_to_embedding(url, char2vec, EMBEDDING_DIM)
-    embedding_cols = [f'char2vec_{i}' for i in range(EMBEDDING_DIM)]
-    df_emb        = pd.DataFrame([embedding], columns=embedding_cols)
-
-    # ── Gabungkan: 36 numerik + 64 char2vec = 100 fitur ──────────
-    df_final = pd.concat([df_num.reset_index(drop=True),
-                          df_emb.reset_index(drop=True)], axis=1)
-    return df_final  # shape: (1, 100)
+    return df_num  # shape: (1, 36)
 
 # ── Ensemble predict ──────────────────────────────────────────────
 def ensemble_predict(df_input, models):
@@ -218,9 +194,9 @@ if predict:
 
             if strategy["type"] == "ml":
                 try:
-                    models, char2vec = load_models()
-                    df_input         = extract_features(url, char2vec)
-                    result           = ensemble_predict(df_input, models)
+                    models   = load_models()
+                    df_input = extract_features(url)
+                    result   = ensemble_predict(df_input, models)
 
                     is_phishing = result["is_phishing"]
                     confidence  = result["confidence"]
