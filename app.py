@@ -1,14 +1,9 @@
 import streamlit as st
-import time
-import socket
 import re
-import requests
 import numpy as np
 import pandas as pd
 import joblib
 from urllib.parse import urlparse
-import urllib3
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # ── Page config ───────────────────────────────────────────────────
 st.set_page_config(
@@ -20,8 +15,7 @@ st.set_page_config(
 # ── Custom CSS ────────────────────────────────────────────────────
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
+html, body, [class*="css"] { font-family: 'Inter', Arial, sans-serif; }
 .stApp { background: linear-gradient(135deg, #0a0f1e 0%, #0d1b2a 50%, #0a1628 100%); min-height: 100vh; }
 #MainMenu, footer, header { visibility: hidden; }
 .hero { text-align: center; padding: 2.5rem 1rem 1.5rem; }
@@ -42,10 +36,8 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 .stButton > button { width: 100%; background: linear-gradient(135deg, #00d4ff, #0088cc) !important; color: #0a0f1e !important; border: none !important; border-radius: 10px !important; font-weight: 700 !important; font-size: 15px !important; padding: 14px !important; }
 .result-phishing { background: rgba(220,38,38,0.12); border: 1px solid rgba(220,38,38,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; }
 .result-legitimate { background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; }
-.result-dns { background: rgba(234,179,8,0.12); border: 1px solid rgba(234,179,8,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; margin-bottom: 1rem; }
 .result-title-phishing { font-size: 20px; font-weight: 700; color: #f87171; margin-bottom: 6px; }
 .result-title-legit { font-size: 20px; font-weight: 700; color: #34d399; margin-bottom: 6px; }
-.result-title-dns { font-size: 20px; font-weight: 700; color: #fbbf24; margin-bottom: 6px; }
 .result-sub { font-size: 12px; color: rgba(255,255,255,0.45); margin-bottom: 16px; }
 .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
 .metric-card { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 12px 8px; text-align: center; }
@@ -57,7 +49,7 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 @media (max-width: 768px) {
     .hero h1 { font-size: 18px; }
     .metrics-grid { grid-template-columns: repeat(2, 1fr); }
-    .result-title-phishing, .result-title-legit, .result-title-dns { font-size: 16px; }
+    .result-title-phishing, .result-title-legit { font-size: 16px; }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -102,250 +94,3 @@ def load_models():
     dt  = joblib.load('models/dt_model.pkl')
     xgb = joblib.load('models/xgb_model.pkl')
     return {'Random Forest': rf, 'Decision Tree': dt, 'XGBoost': xgb}
-
-# ── DNS Check ─────────────────────────────────────────────────────
-def check_dns(url):
-    try:
-        domain = urlparse(url).hostname
-        if not domain:
-            return False
-        socket.setdefaulttimeout(3)
-        socket.gethostbyname(domain)
-        return True
-    except:
-        return False
-
-# ── Extract features ──────────────────────────────────────────────
-def extract_features(url):
-    parsed = urlparse(url)
-    domain = parsed.netloc
-    full   = url
-    features = {}
-
-    features['URLLength']                  = len(full)
-    features['DomainLength']               = len(domain)
-    features['CharContinuationRate']       = (
-        max(len(m.group()) for m in re.finditer(r'(.)\1+', full))
-        / len(full) if re.search(r'(.)\1+', full) else 1.0 / len(full)
-    )
-    features['TLDLegitimateProb']          = 0.5
-    features['TLDLength']                  = len(parsed.netloc.split('.')[-1]) if '.' in domain else 0
-    features['NoOfSubDomain']              = max(0, len(domain.split('.')) - 2)
-    features['LetterRatioInURL']           = sum(c.isalpha() for c in full) / len(full) if full else 0
-    features['NoOfDegitsInURL']            = sum(c.isdigit() for c in full)
-    features['NoOfEqualsInURL']            = full.count('=')
-    features['NoOfQMarkInURL']             = full.count('?')
-    features['NoOfOtherSpecialCharsInURL'] = sum(c in r'@#$%^&*!~`|\\<>' for c in full)
-    features['IsHTTPS']                    = 1 if parsed.scheme == 'https' else 0
-    features['NoOfAmpersandInURL']         = full.count('&')
-
-    content = {
-        'LineOfCode': 0, 'LargestLineLength': 0, 'HasTitle': 0,
-        'DomainTitleMatchScore': 0, 'HasFavicon': 0, 'Robots': 0,
-        'IsResponsive': 0, 'HasDescription': 0, 'NoOfPopup': 0,
-        'NoOfiFrame': 0, 'HasSocialNet': 0, 'HasSubmitButton': 0,
-        'HasHiddenFields': 0, 'HasPasswordField': 0, 'Bank': 0,
-        'Pay': 0, 'HasCopyrightInfo': 0, 'NoOfImage': 0,
-        'NoOfCSS': 0, 'NoOfJS': 0, 'NoOfSelfRef': 0,
-        'NoOfEmptyRef': 0, 'NoOfExternalRef': 0,
-    }
-
-    try:
-        resp = requests.get(url, timeout=10,
-                            headers={'User-Agent': 'Mozilla/5.0'}, verify=False)
-        html = resp.text
-        tags = re.split(r'(?<=>)(?=<)', html)
-        content['LineOfCode']          = len(tags)
-        content['LargestLineLength']   = max((len(t) for t in tags), default=0)
-        content['HasTitle']            = 1 if re.search(r'<title', html, re.I) else 0
-        content['HasFavicon']          = 1 if re.search(r'favicon', html, re.I) else 0
-        content['IsResponsive']        = 1 if re.search(r'viewport', html, re.I) else 0
-        content['HasDescription']      = 1 if re.search(r'<meta[^>]+description', html, re.I) else 0
-        content['NoOfPopup']           = len(re.findall(r'window\.open', html, re.I))
-        content['NoOfiFrame']          = len(re.findall(r'<iframe', html, re.I))
-        content['HasSocialNet']        = 1 if re.search(r'facebook|twitter|instagram|linkedin|youtube', html, re.I) else 0
-        content['HasSubmitButton']     = 1 if re.search(r'type=.?submit', html, re.I) else 0
-        content['HasHiddenFields']     = 1 if re.search(r'type=.?hidden', html, re.I) else 0
-        content['HasPasswordField']    = 1 if re.search(r'type=.?password', html, re.I) else 0
-        content['Bank']                = 1 if re.search(r'\bbank\b', html, re.I) else 0
-        content['Pay']                 = 1 if re.search(r'\bpay\b|\bpayment\b', html, re.I) else 0
-        content['HasCopyrightInfo']    = 1 if re.search(r'©|copyright|\(c\)', html, re.I) else 0
-        content['NoOfImage']           = len(re.findall(r'<img', html, re.I))
-        content['NoOfCSS']             = len(re.findall(r'<link[^>]+stylesheet', html, re.I))
-        content['NoOfJS']              = len(re.findall(r'<script', html, re.I))
-        all_hrefs = re.findall(r'href=["\']([^"\']+)["\']', html, re.I)
-        content['NoOfSelfRef']         = len([h for h in all_hrefs if domain in h or h.startswith('/')])
-        content['NoOfEmptyRef']        = len([h for h in all_hrefs if h.strip() in ('#', '', 'javascript:void(0)')])
-        content['NoOfExternalRef']     = len([h for h in all_hrefs if domain not in h and h.startswith('http')])
-        title_match = re.search(r'<title[^>]*>(.*?)</title>', html, re.I | re.S)
-        if title_match:
-            title = title_match.group(1).lower()
-            dom   = domain.replace('www.', '').split('.')[0].lower()
-            content['DomainTitleMatchScore'] = 100.0 if dom in title else 0.0
-    except:
-        pass
-
-    features.update(content)
-    row    = {col: features.get(col, 0) for col in FEATURE_COLS}
-    df_num = pd.DataFrame([row])
-    for col in LOG_COLS:
-        df_num[col] = np.log1p(df_num[col])
-    return df_num
-
-# ── Ensemble predict ──────────────────────────────────────────────
-def ensemble_predict(df_input, models):
-    candidates = []
-    per_model  = {}
-    for mname, model in models.items():
-        pred  = int(model.predict(df_input)[0])
-        proba = model.predict_proba(df_input)[0]
-        conf  = float(proba[pred])
-        per_model[mname] = {'pred': pred, 'conf': conf, 'label': 'phishing' if pred == 0 else 'legit'}
-        candidates.append((mname, pred, conf))
-    best_model, winning_class, best_conf = max(candidates, key=lambda x: x[2])
-    return {
-        'is_phishing': winning_class == 0,
-        'confidence': best_conf,
-        'winning_model': best_model,
-        'per_model': per_model,
-    }
-
-# ── Hero ──────────────────────────────────────────────────────────
-st.markdown("""
-<div class="hero">
-    <div class="hero-badge">🛡️ Research Demo · Binus University</div>
-    <h1>Phishing URL Detection Using<br><span>LLM Ensemble</span> and Tree-Based Ensemble</h1>
-    <p>Enter a URL and select a detection strategy to classify it as phishing or legitimate.</p>
-</div>
-""", unsafe_allow_html=True)
-
-# ── URL Input ─────────────────────────────────────────────────────
-st.markdown('<div class="card-title">🔗 Target URL</div>', unsafe_allow_html=True)
-url_input = st.text_input(
-    label="url",
-    placeholder="https://example.com",
-    label_visibility="collapsed"
-)
-
-# ── Strategy Selection ────────────────────────────────────────────
-st.markdown('<div class="section-label">Detection Strategy</div>', unsafe_allow_html=True)
-strategy_name = st.radio(
-    label="strategy",
-    options=list(STRATEGY_META.keys()),
-    label_visibility="collapsed"
-)
-strategy = STRATEGY_META[strategy_name]
-
-# ── Predict Button ────────────────────────────────────────────────
-st.markdown("<br>", unsafe_allow_html=True)
-predict = st.button("🔍 Detect URL", use_container_width=True)
-
-# ── Result ────────────────────────────────────────────────────────
-if predict:
-    if not url_input.strip():
-        st.error("Please enter a URL.")
-    else:
-        url = url_input.strip()
-        if not url.startswith(('http://', 'https://')):
-            url = 'https://' + url
-
-        with st.spinner("Analyzing URL..."):
-
-            # Step 1: DNS Check
-            domain_exists = check_dns(url)
-
-            # Tampilkan warning DNS jika domain tidak ditemukan
-            if not domain_exists:
-                st.markdown(f"""
-                <div class="result-dns">
-                    <div class="result-title-dns">⚠️ Domain Not Found</div>
-                    <div class="result-sub">{url}</div>
-                    <div class="model-detail">
-                        <div class="model-detail-title">⚠️ DNS Check Failed</div>
-                        This domain could not be resolved. It may be a fake, misspelled, or malicious URL. Proceed with extreme caution.
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-            # Step 2: Tetap jalankan prediksi model
-            if strategy["type"] == "ml":
-                try:
-                    models   = load_models()
-                    df_input = extract_features(url)
-                    result   = ensemble_predict(df_input, models)
-
-                    is_phishing = result["is_phishing"]
-                    confidence  = result["confidence"]
-                    winning     = result["winning_model"]
-                    per_model   = result["per_model"]
-
-                    label       = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                    css_class   = "result-phishing" if is_phishing else "result-legitimate"
-                    title_class = "result-title-phishing" if is_phishing else "result-title-legit"
-
-                    per_model_html = "".join([
-                        f"<div>• <b>{m}</b>: {'🚨 Phishing' if v['pred']==0 else '✅ Legit'} (conf={v['conf']:.4f})</div>"
-                        for m, v in per_model.items()
-                    ])
-
-                    st.markdown(f"""
-                    <div class="{css_class}">
-                        <div class="{title_class}">{label}</div>
-                        <div class="result-sub">Strategy: Tree-Based Ensemble (RF + DT + XGBoost) · Winning model: {winning} · Confidence: {confidence:.2%}</div>
-                        <div class="metrics-grid">
-                            <div class="metric-card"><div class="metric-val">{strategy['acc']}%</div><div class="metric-label">Accuracy</div></div>
-                            <div class="metric-card"><div class="metric-val">{strategy['prec']}%</div><div class="metric-label">Precision</div></div>
-                            <div class="metric-card"><div class="metric-val">{strategy['rec']}%</div><div class="metric-label">Recall</div></div>
-                            <div class="metric-card"><div class="metric-val">{strategy['f1']}%</div><div class="metric-label">F1-Score</div></div>
-                        </div>
-                        <div class="model-detail">
-                            <div class="model-detail-title">📊 Per-Model Prediction</div>
-                            {per_model_html}
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-                except Exception as e:
-                    st.error(f"Model error: {e}")
-
-            else:
-                # LLM strategies: dummy for now
-                import hashlib
-                hash_val    = int(hashlib.md5(url.encode()).hexdigest(), 16)
-                is_phishing = hash_val % 3 == 0
-                confidence  = 0.87 if is_phishing else 0.91
-
-                label       = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                css_class   = "result-phishing" if is_phishing else "result-legitimate"
-                title_class = "result-title-phishing" if is_phishing else "result-title-legit"
-
-                explanation = (
-                    "The URL exhibits suspicious patterns including mismatched domain names and phishing-related keywords."
-                    if is_phishing else
-                    "No suspicious patterns detected. The URL structure is consistent with legitimate domains."
-                )
-
-                st.markdown(f"""
-                <div class="{css_class}">
-                    <div class="{title_class}">{label}</div>
-                    <div class="result-sub">Strategy: {strategy_name.split(' ', 1)[1]} · Confidence: {confidence:.2%}</div>
-                    <div class="metrics-grid">
-                        <div class="metric-card"><div class="metric-val">{strategy['acc']}%</div><div class="metric-label">Accuracy</div></div>
-                        <div class="metric-card"><div class="metric-val">{strategy['prec']}%</div><div class="metric-label">Precision</div></div>
-                        <div class="metric-card"><div class="metric-val">{strategy['rec']}%</div><div class="metric-label">Recall</div></div>
-                        <div class="metric-card"><div class="metric-val">{strategy['f1']}%</div><div class="metric-label">F1-Score</div></div>
-                    </div>
-                    <div class="model-detail">
-                        <div class="model-detail-title">💡 Natural Language Explanation</div>
-                        {explanation}
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-
-# ── Footer ────────────────────────────────────────────────────────
-st.markdown("""
-<div class="footer">
-    Phishing URL Detection · Binus University · 2026<br>
-    Leony Suhendryck Mao · Fernando Luis Gerrard · Samuel Aditya Jimmy Saputra · Ventje Jeremias Lewi Engel
-</div>
-""", unsafe_allow_html=True)
