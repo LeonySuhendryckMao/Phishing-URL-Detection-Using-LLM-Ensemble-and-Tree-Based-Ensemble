@@ -1,1 +1,9 @@
 Streamlit
+streamlit
+joblib
+scikit-learn
+xgboost
+pandas
+numpy
+requests
+urllib3
