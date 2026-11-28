@@ -38,10 +38,8 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 .stButton > button { width: 100%; background: linear-gradient(135deg, #00d4ff, #0088cc) !important; color: #0a0f1e !important; border: none !important; border-radius: 10px !important; font-weight: 700 !important; font-size: 15px !important; padding: 14px !important; }
 .result-phishing { background: rgba(220,38,38,0.12); border: 1px solid rgba(220,38,38,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; }
 .result-legitimate { background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; }
-.result-dns { background: rgba(234,179,8,0.12); border: 1px solid rgba(234,179,8,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; margin-bottom: 1rem; }
 .result-title-phishing { font-size: 20px; font-weight: 700; color: #f87171; margin-bottom: 6px; }
 .result-title-legit { font-size: 20px; font-weight: 700; color: #34d399; margin-bottom: 6px; }
-.result-title-dns { font-size: 20px; font-weight: 700; color: #fbbf24; margin-bottom: 6px; }
 .result-sub { font-size: 12px; color: rgba(255,255,255,0.45); margin-bottom: 16px; }
 .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
 .metric-card { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 12px 8px; text-align: center; }
@@ -53,7 +51,7 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 @media (max-width: 768px) {
     .hero h1 { font-size: 18px; }
     .metrics-grid { grid-template-columns: repeat(2, 1fr); }
-    .result-title-phishing, .result-title-legit, .result-title-dns { font-size: 16px; }
+    .result-title-phishing, .result-title-legit { font-size: 16px; }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -99,13 +97,14 @@ def load_models():
     xgb = joblib.load('models/xgb_model.pkl')
     return {'Random Forest': rf, 'Decision Tree': dt, 'XGBoost': xgb}
 
-# ── Extract features ──────────────────────────────────────────────
+# ── Extract features (URL-only, no HTTP requests) ─────────────────
 def extract_features(url):
     parsed = urlparse(url)
     domain = parsed.netloc
     full   = url
     features = {}
 
+    # ── URL-based features (extracted locally, no network call) ──
     features['URLLength']                  = len(full)
     features['DomainLength']               = len(domain)
     features['CharContinuationRate']       = (
@@ -123,7 +122,8 @@ def extract_features(url):
     features['IsHTTPS']                    = 1 if parsed.scheme == 'https' else 0
     features['NoOfAmpersandInURL']         = full.count('&')
 
-    content = {
+    # ── Content-based features default to 0 (no HTTP request made) ──
+    content_defaults = {
         'LineOfCode': 0, 'LargestLineLength': 0, 'HasTitle': 0,
         'DomainTitleMatchScore': 0, 'HasFavicon': 0, 'Robots': 0,
         'IsResponsive': 0, 'HasDescription': 0, 'NoOfPopup': 0,
@@ -133,10 +133,8 @@ def extract_features(url):
         'NoOfCSS': 0, 'NoOfJS': 0, 'NoOfSelfRef': 0,
         'NoOfEmptyRef': 0, 'NoOfExternalRef': 0,
     }
+    features.update(content_defaults)
 
-    # Website-content features remain 0; the submitted URL is not accessed.
-
-    features.update(content)
     row    = {col: features.get(col, 0) for col in FEATURE_COLS}
     df_num = pd.DataFrame([row])
     for col in LOG_COLS:
@@ -202,7 +200,6 @@ if predict:
 
         with st.spinner("Analyzing URL..."):
 
-            # Run prediction without DNS lookup or visiting the submitted URL.
             if strategy["type"] == "ml":
                 try:
                     models   = load_models()
