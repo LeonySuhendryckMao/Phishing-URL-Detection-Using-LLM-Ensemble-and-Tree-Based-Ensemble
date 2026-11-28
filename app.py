@@ -1,10 +1,10 @@
 import streamlit as st
-import time
 import re
 import numpy as np
 import pandas as pd
 import joblib
 from urllib.parse import urlparse
+from gensim.models import Word2Vec
 
 # ── Page config ───────────────────────────────────────────────────
 st.set_page_config(
@@ -56,7 +56,9 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 </style>
 """, unsafe_allow_html=True)
 
-# ── Feature constants ─────────────────────────────────────────────
+# ── Constants ─────────────────────────────────────────────────────
+EMBEDDING_DIM = 64
+
 FEATURE_COLS = [
     'URLLength', 'DomainLength', 'CharContinuationRate',
     'TLDLegitimateProb', 'TLDLength', 'NoOfSubDomain',
@@ -89,22 +91,34 @@ STRATEGY_META = {
     "🌲 Tree-Based Ensemble":                   {"acc": 98.90, "prec": 99.20, "rec": 98.60, "f1": 98.90, "type": "ml"},
 }
 
-# ── Load models ───────────────────────────────────────────────────
+# ── Load models & char2vec ────────────────────────────────────────
 @st.cache_resource
 def load_models():
-    rf  = joblib.load('models/rf_model.pkl')
-    dt  = joblib.load('models/dt_model.pkl')
-    xgb = joblib.load('models/xgb_model.pkl')
-    return {'Random Forest': rf, 'Decision Tree': dt, 'XGBoost': xgb}
+    rf       = joblib.load('models/rf_model.pkl')
+    dt       = joblib.load('models/dt_model.pkl')
+    xgb      = joblib.load('models/xgb_model.pkl')
+    char2vec = Word2Vec.load('models/char2vec_model.bin')
+    return {'Random Forest': rf, 'Decision Tree': dt, 'XGBoost': xgb}, char2vec
 
-# ── Extract features (URL-only, no HTTP requests) ─────────────────
-def extract_features(url):
+# ── Char2Vec helpers (sama persis dengan Colab) ───────────────────
+def url_to_chars(url):
+    """Ubah URL menjadi list karakter — identik dengan Colab."""
+    return list(str(url).lower().strip())
+
+def url_to_embedding(url, char2vec_model, embedding_dim=EMBEDDING_DIM):
+    """Mean-pooling embedding seluruh karakter URL."""
+    chars = url_to_chars(url)
+    vecs  = [char2vec_model.wv[c] for c in chars if c in char2vec_model.wv]
+    return np.mean(vecs, axis=0) if vecs else np.zeros(embedding_dim)
+
+# ── Extract features (URL-only, no HTTP request) ──────────────────
+def extract_features(url, char2vec_model):
     parsed = urlparse(url)
     domain = parsed.netloc
     full   = url
-    features = {}
 
-    # ── URL-based features (extracted locally, no network call) ──
+    # ── 36 fitur numerik ─────────────────────────────────────────
+    features = {}
     features['URLLength']                  = len(full)
     features['DomainLength']               = len(domain)
     features['CharContinuationRate']       = (
@@ -122,24 +136,27 @@ def extract_features(url):
     features['IsHTTPS']                    = 1 if parsed.scheme == 'https' else 0
     features['NoOfAmpersandInURL']         = full.count('&')
 
-    # ── Content-based features default to 0 (no HTTP request made) ──
-    content_defaults = {
-        'LineOfCode': 0, 'LargestLineLength': 0, 'HasTitle': 0,
-        'DomainTitleMatchScore': 0, 'HasFavicon': 0, 'Robots': 0,
-        'IsResponsive': 0, 'HasDescription': 0, 'NoOfPopup': 0,
-        'NoOfiFrame': 0, 'HasSocialNet': 0, 'HasSubmitButton': 0,
-        'HasHiddenFields': 0, 'HasPasswordField': 0, 'Bank': 0,
-        'Pay': 0, 'HasCopyrightInfo': 0, 'NoOfImage': 0,
-        'NoOfCSS': 0, 'NoOfJS': 0, 'NoOfSelfRef': 0,
-        'NoOfEmptyRef': 0, 'NoOfExternalRef': 0,
-    }
-    features.update(content_defaults)
+    # HTML features default 0 (tidak ada HTTP request)
+    for col in FEATURE_COLS:
+        if col not in features:
+            features[col] = 0
 
+    # Build & log-transform DataFrame (36 fitur)
     row    = {col: features.get(col, 0) for col in FEATURE_COLS}
     df_num = pd.DataFrame([row])
     for col in LOG_COLS:
         df_num[col] = np.log1p(df_num[col])
-    return df_num
+
+    # ── 64 dim Char2Vec embedding ─────────────────────────────────
+    embedding = url_to_embedding(url, char2vec_model, EMBEDDING_DIM)  # shape: (64,)
+
+    # ── Gabungkan: 36 numerik + 64 char2vec = 100 fitur ──────────
+    embedding_cols = [f'char2vec_{i}' for i in range(EMBEDDING_DIM)]
+    df_emb = pd.DataFrame([embedding], columns=embedding_cols)
+
+    df_final = pd.concat([df_num.reset_index(drop=True),
+                          df_emb.reset_index(drop=True)], axis=1)
+    return df_final  # shape: (1, 100)
 
 # ── Ensemble predict ──────────────────────────────────────────────
 def ensemble_predict(df_input, models):
@@ -149,14 +166,14 @@ def ensemble_predict(df_input, models):
         pred  = int(model.predict(df_input)[0])
         proba = model.predict_proba(df_input)[0]
         conf  = float(proba[pred])
-        per_model[mname] = {'pred': pred, 'conf': conf, 'label': 'phishing' if pred == 0 else 'legit'}
+        per_model[mname] = {'pred': pred, 'conf': conf}
         candidates.append((mname, pred, conf))
     best_model, winning_class, best_conf = max(candidates, key=lambda x: x[2])
     return {
-        'is_phishing': winning_class == 0,
-        'confidence': best_conf,
+        'is_phishing':   winning_class == 0,
+        'confidence':    best_conf,
         'winning_model': best_model,
-        'per_model': per_model,
+        'per_model':     per_model,
     }
 
 # ── Hero ──────────────────────────────────────────────────────────
@@ -202,9 +219,9 @@ if predict:
 
             if strategy["type"] == "ml":
                 try:
-                    models   = load_models()
-                    df_input = extract_features(url)
-                    result   = ensemble_predict(df_input, models)
+                    models, char2vec = load_models()
+                    df_input         = extract_features(url, char2vec)
+                    result           = ensemble_predict(df_input, models)
 
                     is_phishing = result["is_phishing"]
                     confidence  = result["confidence"]
@@ -216,7 +233,8 @@ if predict:
                     title_class = "result-title-phishing" if is_phishing else "result-title-legit"
 
                     per_model_html = "".join([
-                        f"<div>• <b>{m}</b>: {'🚨 Phishing' if v['pred']==0 else '✅ Legit'} (conf={v['conf']:.4f})</div>"
+                        f"<div>• <b>{m}</b>: {'🚨 Phishing' if v['pred']==0 else '✅ Legit'} "
+                        f"(conf={v['conf']:.4f})</div>"
                         for m, v in per_model.items()
                     ])
 
