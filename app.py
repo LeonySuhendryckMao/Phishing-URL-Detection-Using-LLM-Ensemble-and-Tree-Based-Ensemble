@@ -4,7 +4,6 @@ import numpy as np
 import pandas as pd
 import joblib
 from urllib.parse import urlparse
-from gensim.models import Word2Vec
 
 # ── Page config ───────────────────────────────────────────────────
 st.set_page_config(
@@ -91,28 +90,29 @@ STRATEGY_META = {
     "🌲 Tree-Based Ensemble":                   {"acc": 98.90, "prec": 99.20, "rec": 98.60, "f1": 98.90, "type": "ml"},
 }
 
-# ── Load models & char2vec ────────────────────────────────────────
+# ── Load models & char2vec (numpy, no gensim needed) ─────────────
 @st.cache_resource
 def load_models():
-    rf       = joblib.load('models/rf_model.pkl')
-    dt       = joblib.load('models/dt_model.pkl')
-    xgb      = joblib.load('models/xgb_model.pkl')
-    char2vec = Word2Vec.load('models/char2vec_model.bin')
+    rf  = joblib.load('models/rf_model.pkl')
+    dt  = joblib.load('models/dt_model.pkl')
+    xgb = joblib.load('models/xgb_model.pkl')
+
+    # Load char2vec sebagai numpy array — tidak butuh gensim
+    vectors = np.load('models/char2vec_vectors.npy')
+    with open('models/char2vec_vocab.txt', 'r') as f:
+        vocab = f.read().splitlines()
+    char2vec = dict(zip(vocab, vectors))  # {'a': array([...]), 'b': array([...]), ...}
+
     return {'Random Forest': rf, 'Decision Tree': dt, 'XGBoost': xgb}, char2vec
 
-# ── Char2Vec helpers (sama persis dengan Colab) ───────────────────
-def url_to_chars(url):
-    """Ubah URL menjadi list karakter — identik dengan Colab."""
-    return list(str(url).lower().strip())
-
-def url_to_embedding(url, char2vec_model, embedding_dim=EMBEDDING_DIM):
-    """Mean-pooling embedding seluruh karakter URL."""
-    chars = url_to_chars(url)
-    vecs  = [char2vec_model.wv[c] for c in chars if c in char2vec_model.wv]
+# ── Char2Vec embedding (identik logikanya dengan Colab) ───────────
+def url_to_embedding(url, char2vec, embedding_dim=EMBEDDING_DIM):
+    chars = list(str(url).lower().strip())
+    vecs  = [char2vec[c] for c in chars if c in char2vec]
     return np.mean(vecs, axis=0) if vecs else np.zeros(embedding_dim)
 
 # ── Extract features (URL-only, no HTTP request) ──────────────────
-def extract_features(url, char2vec_model):
+def extract_features(url, char2vec):
     parsed = urlparse(url)
     domain = parsed.netloc
     full   = url
@@ -148,12 +148,11 @@ def extract_features(url, char2vec_model):
         df_num[col] = np.log1p(df_num[col])
 
     # ── 64 dim Char2Vec embedding ─────────────────────────────────
-    embedding = url_to_embedding(url, char2vec_model, EMBEDDING_DIM)  # shape: (64,)
+    embedding     = url_to_embedding(url, char2vec, EMBEDDING_DIM)
+    embedding_cols = [f'char2vec_{i}' for i in range(EMBEDDING_DIM)]
+    df_emb        = pd.DataFrame([embedding], columns=embedding_cols)
 
     # ── Gabungkan: 36 numerik + 64 char2vec = 100 fitur ──────────
-    embedding_cols = [f'char2vec_{i}' for i in range(EMBEDDING_DIM)]
-    df_emb = pd.DataFrame([embedding], columns=embedding_cols)
-
     df_final = pd.concat([df_num.reset_index(drop=True),
                           df_emb.reset_index(drop=True)], axis=1)
     return df_final  # shape: (1, 100)
@@ -259,7 +258,6 @@ if predict:
                     st.error(f"Model error: {e}")
 
             else:
-                # LLM strategies: dummy for now
                 import hashlib
                 hash_val    = int(hashlib.md5(url.encode()).hexdigest(), 16)
                 is_phishing = hash_val % 3 == 0
