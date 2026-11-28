@@ -42,7 +42,7 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 .stButton > button { width: 100%; background: linear-gradient(135deg, #00d4ff, #0088cc) !important; color: #0a0f1e !important; border: none !important; border-radius: 10px !important; font-weight: 700 !important; font-size: 15px !important; padding: 14px !important; }
 .result-phishing { background: rgba(220,38,38,0.12); border: 1px solid rgba(220,38,38,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; }
 .result-legitimate { background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; }
-.result-dns { background: rgba(234,179,8,0.12); border: 1px solid rgba(234,179,8,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; }
+.result-dns { background: rgba(234,179,8,0.12); border: 1px solid rgba(234,179,8,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; margin-bottom: 1rem; }
 .result-title-phishing { font-size: 20px; font-weight: 700; color: #f87171; margin-bottom: 6px; }
 .result-title-legit { font-size: 20px; font-weight: 700; color: #34d399; margin-bottom: 6px; }
 .result-title-dns { font-size: 20px; font-weight: 700; color: #fbbf24; margin-bottom: 6px; }
@@ -85,6 +85,16 @@ LOG_COLS = [
     'NoOfJS', 'NoOfImage', 'NoOfQMarkInURL'
 ]
 
+# ── Strategy metadata ─────────────────────────────────────────────
+STRATEGY_META = {
+    "🤖 Model-Based Ensemble":                  {"acc": 86.00, "prec": 93.10, "rec": 77.80, "f1": 84.70, "type": "llm"},
+    "💬 Prompt-Based Ensemble (LLaMA 3.3 70B)": {"acc": 86.70, "prec": 94.90, "rec": 77.60, "f1": 85.40, "type": "llm"},
+    "💬 Prompt-Based Ensemble (GPT-OSS 120B)":  {"acc": 81.60, "prec": 96.70, "rec": 65.40, "f1": 78.00, "type": "llm"},
+    "💬 Prompt-Based Ensemble (Qwen 3.6-27B)":  {"acc": 73.50, "prec": 99.20, "rec": 47.40, "f1": 64.10, "type": "llm"},
+    "🔀 Hybrid-Based Ensemble":                 {"acc": 74.50, "prec": 99.20, "rec": 49.40, "f1": 65.90, "type": "llm"},
+    "🌲 Tree-Based Ensemble":                   {"acc": 98.90, "prec": 99.20, "rec": 98.60, "f1": 98.90, "type": "ml"},
+}
+
 # ── Load models ───────────────────────────────────────────────────
 @st.cache_resource
 def load_models():
@@ -112,7 +122,6 @@ def extract_features(url):
     full   = url
     features = {}
 
-    # URL-based features
     features['URLLength']                  = len(full)
     features['DomainLength']               = len(domain)
     features['CharContinuationRate']       = (
@@ -130,7 +139,6 @@ def extract_features(url):
     features['IsHTTPS']                    = 1 if parsed.scheme == 'https' else 0
     features['NoOfAmpersandInURL']         = full.count('&')
 
-    # Content features (default 0)
     content = {
         'LineOfCode': 0, 'LargestLineLength': 0, 'HasTitle': 0,
         'DomainTitleMatchScore': 0, 'HasFavicon': 0, 'Robots': 0,
@@ -178,13 +186,10 @@ def extract_features(url):
         pass
 
     features.update(content)
-
-    # Build dataframe
     row    = {col: features.get(col, 0) for col in FEATURE_COLS}
     df_num = pd.DataFrame([row])
     for col in LOG_COLS:
         df_num[col] = np.log1p(df_num[col])
-
     return df_num
 
 # ── Ensemble predict ──────────────────────────────────────────────
@@ -226,25 +231,9 @@ url_input = st.text_input(
 st.markdown('<div class="section-label">Detection Strategy</div>', unsafe_allow_html=True)
 strategy_name = st.radio(
     label="strategy",
-    options=[
-        "🤖 Model-Based Ensemble",
-        "💬 Prompt-Based Ensemble (LLaMA 3.3 70B)",
-        "💬 Prompt-Based Ensemble (GPT-OSS 120B)",
-        "💬 Prompt-Based Ensemble (Qwen 3.6-27B)",
-        "🔀 Hybrid-Based Ensemble",
-        "🌲 Tree-Based Ensemble",
-    ],
+    options=list(STRATEGY_META.keys()),
     label_visibility="collapsed"
 )
-
-STRATEGY_META = {
-    "🤖 Model-Based Ensemble":                    {"acc": 86.00, "prec": 93.10, "rec": 77.80, "f1": 84.70, "type": "llm"},
-    "💬 Prompt-Based Ensemble (LLaMA 3.3 70B)":   {"acc": 86.70, "prec": 94.90, "rec": 77.60, "f1": 85.40, "type": "llm"},
-    "💬 Prompt-Based Ensemble (GPT-OSS 120B)":    {"acc": 81.60, "prec": 96.70, "rec": 65.40, "f1": 78.00, "type": "llm"},
-    "💬 Prompt-Based Ensemble (Qwen 3.6-27B)":    {"acc": 73.50, "prec": 99.20, "rec": 47.40, "f1": 64.10, "type": "llm"},
-    "🔀 Hybrid-Based Ensemble":                   {"acc": 74.50, "prec": 99.20, "rec": 49.40, "f1": 65.90, "type": "llm"},
-    "🌲 Tree-Based Ensemble":                     {"acc": 98.90, "prec": 99.20, "rec": 98.60, "f1": 98.90, "type": "ml"},
-}
 strategy = STRATEGY_META[strategy_name]
 
 # ── Predict Button ────────────────────────────────────────────────
@@ -265,6 +254,7 @@ if predict:
             # Step 1: DNS Check
             domain_exists = check_dns(url)
 
+            # Tampilkan warning DNS jika domain tidak ditemukan
             if not domain_exists:
                 st.markdown(f"""
                 <div class="result-dns">
@@ -277,68 +267,31 @@ if predict:
                 </div>
                 """, unsafe_allow_html=True)
 
+            # Step 2: Tetap jalankan prediksi model
             if strategy["type"] == "ml":
-                    # Tree-Based: use real model
-                    try:
-                        models = load_models()
-                        df_input = extract_features(url)
-                        result = ensemble_predict(df_input, models)
+                try:
+                    models   = load_models()
+                    df_input = extract_features(url)
+                    result   = ensemble_predict(df_input, models)
 
-                        is_phishing  = result["is_phishing"]
-                        confidence   = result["confidence"]
-                        winning      = result["winning_model"]
-                        per_model    = result["per_model"]
+                    is_phishing = result["is_phishing"]
+                    confidence  = result["confidence"]
+                    winning     = result["winning_model"]
+                    per_model   = result["per_model"]
 
-                        label      = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                        css_class  = "result-phishing" if is_phishing else "result-legitimate"
-                        title_class= "result-title-phishing" if is_phishing else "result-title-legit"
+                    label       = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
+                    css_class   = "result-phishing" if is_phishing else "result-legitimate"
+                    title_class = "result-title-phishing" if is_phishing else "result-title-legit"
 
-                        per_model_html = "".join([
-                            f"<div>• <b>{m}</b>: {'🚨 Phishing' if v['pred']==0 else '✅ Legit'} (conf={v['conf']:.4f})</div>"
-                            for m, v in per_model.items()
-                        ])
-
-                        st.markdown(f"""
-                        <div class="{css_class}">
-                            <div class="{title_class}">{label}</div>
-                            <div class="result-sub">Strategy: Tree-Based Ensemble (RF + DT + XGBoost) · Winning model: {winning} · Confidence: {confidence:.2%}</div>
-                            <div class="metrics-grid">
-                                <div class="metric-card"><div class="metric-val">{strategy['acc']}%</div><div class="metric-label">Accuracy</div></div>
-                                <div class="metric-card"><div class="metric-val">{strategy['prec']}%</div><div class="metric-label">Precision</div></div>
-                                <div class="metric-card"><div class="metric-val">{strategy['rec']}%</div><div class="metric-label">Recall</div></div>
-                                <div class="metric-card"><div class="metric-val">{strategy['f1']}%</div><div class="metric-label">F1-Score</div></div>
-                            </div>
-                            <div class="model-detail">
-                                <div class="model-detail-title">📊 Per-Model Prediction</div>
-                                {per_model_html}
-                            </div>
-                        </div>
-                        """, unsafe_allow_html=True)
-
-                    except Exception as e:
-                        st.error(f"Model error: {e}")
-
-                else:
-                    # LLM strategies: dummy for now
-                    import hashlib
-                    hash_val    = int(hashlib.md5(url.encode()).hexdigest(), 16)
-                    is_phishing = hash_val % 3 == 0
-                    confidence  = 0.87 if is_phishing else 0.91
-
-                    label      = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                    css_class  = "result-phishing" if is_phishing else "result-legitimate"
-                    title_class= "result-title-phishing" if is_phishing else "result-title-legit"
-
-                    explanation = (
-                        "The URL exhibits suspicious patterns including mismatched domain names and phishing-related keywords."
-                        if is_phishing else
-                        "No suspicious patterns detected. The URL structure is consistent with legitimate domains."
-                    )
+                    per_model_html = "".join([
+                        f"<div>• <b>{m}</b>: {'🚨 Phishing' if v['pred']==0 else '✅ Legit'} (conf={v['conf']:.4f})</div>"
+                        for m, v in per_model.items()
+                    ])
 
                     st.markdown(f"""
                     <div class="{css_class}">
                         <div class="{title_class}">{label}</div>
-                        <div class="result-sub">Strategy: {strategy_name.split(' ', 1)[1]} · Confidence: {confidence:.2%}</div>
+                        <div class="result-sub">Strategy: Tree-Based Ensemble (RF + DT + XGBoost) · Winning model: {winning} · Confidence: {confidence:.2%}</div>
                         <div class="metrics-grid">
                             <div class="metric-card"><div class="metric-val">{strategy['acc']}%</div><div class="metric-label">Accuracy</div></div>
                             <div class="metric-card"><div class="metric-val">{strategy['prec']}%</div><div class="metric-label">Precision</div></div>
@@ -346,11 +299,48 @@ if predict:
                             <div class="metric-card"><div class="metric-val">{strategy['f1']}%</div><div class="metric-label">F1-Score</div></div>
                         </div>
                         <div class="model-detail">
-                            <div class="model-detail-title">💡 Natural Language Explanation</div>
-                            {explanation}
+                            <div class="model-detail-title">📊 Per-Model Prediction</div>
+                            {per_model_html}
                         </div>
                     </div>
                     """, unsafe_allow_html=True)
+
+                except Exception as e:
+                    st.error(f"Model error: {e}")
+
+            else:
+                # LLM strategies: dummy for now
+                import hashlib
+                hash_val    = int(hashlib.md5(url.encode()).hexdigest(), 16)
+                is_phishing = hash_val % 3 == 0
+                confidence  = 0.87 if is_phishing else 0.91
+
+                label       = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
+                css_class   = "result-phishing" if is_phishing else "result-legitimate"
+                title_class = "result-title-phishing" if is_phishing else "result-title-legit"
+
+                explanation = (
+                    "The URL exhibits suspicious patterns including mismatched domain names and phishing-related keywords."
+                    if is_phishing else
+                    "No suspicious patterns detected. The URL structure is consistent with legitimate domains."
+                )
+
+                st.markdown(f"""
+                <div class="{css_class}">
+                    <div class="{title_class}">{label}</div>
+                    <div class="result-sub">Strategy: {strategy_name.split(' ', 1)[1]} · Confidence: {confidence:.2%}</div>
+                    <div class="metrics-grid">
+                        <div class="metric-card"><div class="metric-val">{strategy['acc']}%</div><div class="metric-label">Accuracy</div></div>
+                        <div class="metric-card"><div class="metric-val">{strategy['prec']}%</div><div class="metric-label">Precision</div></div>
+                        <div class="metric-card"><div class="metric-val">{strategy['rec']}%</div><div class="metric-label">Recall</div></div>
+                        <div class="metric-card"><div class="metric-val">{strategy['f1']}%</div><div class="metric-label">F1-Score</div></div>
+                    </div>
+                    <div class="model-detail">
+                        <div class="model-detail-title">💡 Natural Language Explanation</div>
+                        {explanation}
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
 
 # ── Footer ────────────────────────────────────────────────────────
 st.markdown("""
