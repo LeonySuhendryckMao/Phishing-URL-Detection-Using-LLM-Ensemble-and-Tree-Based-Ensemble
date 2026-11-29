@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import numpy as np
 import pandas as pd
 import joblib
@@ -278,44 +279,49 @@ if predict:
                             <b style="color:#fff;">{m}</b> &nbsp;—&nbsp; {verdict} &nbsp;·&nbsp; Confidence: {v['conf']:.2%}
                         </div>"""
 
-                    # ── Full result card ──────────────────────────
-                    st.markdown(f"""
-                    <div class="result-box {box_class}">
-                        <div class="{title_class}">{label}</div>
-                        <div class="result-sub">{strategy['desc']} &nbsp;·&nbsp; Winning model: {winning} &nbsp;·&nbsp; Confidence: {confidence:.2%}</div>
-                        <div class="metrics-grid">
-                            <div class="metric-card">
-                                <div class="metric-val">{strategy['acc']}%</div>
-                                <div class="metric-label">Accuracy</div>
-                                <div class="metric-desc">Overall correct predictions on 1,000 held-out URLs</div>
+                    bg_color  = "rgba(220,38,38,0.12)"  if is_phishing else "rgba(16,185,129,0.12)"
+                    border_color = "rgba(220,38,38,0.35)" if is_phishing else "rgba(16,185,129,0.35)"
+                    title_color  = "#f87171" if is_phishing else "#34d399"
+
+                    # ── Full result card via components.html ──────
+                    components.html(f"""
+                    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+                    <div style="font-family:'Inter',sans-serif; background:{bg_color}; border:1px solid {border_color}; border-radius:14px; padding:1.5rem;">
+                        <div style="font-size:20px; font-weight:700; color:{title_color}; margin-bottom:4px;">{label}</div>
+                        <div style="font-size:12px; color:rgba(255,255,255,0.45); margin-bottom:16px;">{strategy['desc']} &nbsp;·&nbsp; Winning model: {winning} &nbsp;·&nbsp; Confidence: {confidence:.2%}</div>
+                        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+                            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
+                                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['acc']}%</div>
+                                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Accuracy</div>
+                                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Overall correct predictions on 1,000 held-out URLs</div>
                             </div>
-                            <div class="metric-card">
-                                <div class="metric-val">{strategy['prec']}%</div>
-                                <div class="metric-label">Precision</div>
-                                <div class="metric-desc">Of URLs flagged phishing, how many were truly phishing</div>
+                            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
+                                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['prec']}%</div>
+                                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Precision</div>
+                                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Of URLs flagged phishing, how many were truly phishing</div>
                             </div>
-                            <div class="metric-card">
-                                <div class="metric-val">{strategy['rec']}%</div>
-                                <div class="metric-label">Recall</div>
-                                <div class="metric-desc">Of all actual phishing URLs, how many were correctly detected</div>
+                            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
+                                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['rec']}%</div>
+                                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Recall</div>
+                                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Of all actual phishing URLs, how many were correctly detected</div>
                             </div>
-                            <div class="metric-card">
-                                <div class="metric-val">{strategy['f1']}%</div>
-                                <div class="metric-label">F1-Score</div>
-                                <div class="metric-desc">Harmonic mean of Precision and Recall</div>
+                            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
+                                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['f1']}%</div>
+                                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">F1-Score</div>
+                                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Harmonic mean of Precision and Recall</div>
                             </div>
                         </div>
-                        <div class="detail-box">
-                            <div class="detail-title">📊 Per-Model Prediction</div>
+                        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-left:3px solid #00d4ff; border-radius:0 10px 10px 0; padding:12px 16px; margin-bottom:12px;">
+                            <div style="font-size:11px; font-weight:600; color:#00d4ff; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📊 Per-Model Prediction</div>
                             {per_model_rows}
                         </div>
-                        <div class="ref-box">
-                            <div class="ref-title">📚 References</div>
-                            <div class="ref-row">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
-                            <div class="ref-row">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
+                        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:12px 16px;">
+                            <div style="font-size:11px; font-weight:600; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📚 References</div>
+                            <div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
+                            <div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
                         </div>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """, height=520, scrolling=False)
 
                 except Exception as e:
                     st.error(f"Model error: {e}")
