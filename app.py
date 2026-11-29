@@ -59,6 +59,9 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 .ref-row a { color: #00d4ff; text-decoration: none; }
 .ref-row a:hover { text-decoration: underline; }
 .footer { text-align: center; padding: 2rem 0 1rem; font-size: 12px; color: rgba(255,255,255,0.2); }
+/* Fix per-model text */
+.stMarkdown p { color: rgba(255,255,255,0.8) !important; font-size: 13px !important; }
+.stMarkdown strong { color: #ffffff !important; }
 @media (max-width: 768px) {
     .hero h1 { font-size: 18px; }
     .metrics-grid { grid-template-columns: repeat(2, 1fr); }
