@@ -10,7 +10,7 @@ import urllib3
 from urllib.parse import urlparse
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
+groq_api_key = st.secrets["GROQ_API_KEY"]
 # ── Page config ───────────────────────────────────────────────────
 st.set_page_config(
     page_title="Phishing URL Detection",
