@@ -269,7 +269,16 @@ if predict:
                     box_class   = "result-phishing" if is_phishing else "result-legitimate"
                     title_class = "result-title-phishing" if is_phishing else "result-title-legit"
 
-                    # ── Main result card ──────────────────────────
+                    # ── Build per-model HTML ──────────────────────
+                    per_model_rows = ""
+                    for m, v in per_model.items():
+                        verdict = "🚨 Phishing" if v['pred'] == 0 else "✅ Legit"
+                        per_model_rows += f"""
+                        <div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px; color:rgba(255,255,255,0.8);">
+                            <b style="color:#fff;">{m}</b> &nbsp;—&nbsp; {verdict} &nbsp;·&nbsp; Confidence: {v['conf']:.2%}
+                        </div>"""
+
+                    # ── Full result card ──────────────────────────
                     st.markdown(f"""
                     <div class="result-box {box_class}">
                         <div class="{title_class}">{label}</div>
@@ -296,25 +305,15 @@ if predict:
                                 <div class="metric-desc">Harmonic mean of Precision and Recall</div>
                             </div>
                         </div>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-                    # ── Per-model prediction ──────────────────────
-                    st.markdown("""
-                    <div class="detail-box">
-                        <div class="detail-title">📊 Per-Model Prediction</div>
-                    </div>
-                    """, unsafe_allow_html=True)
-                    for m, v in per_model.items():
-                        verdict = "🚨 Phishing" if v['pred'] == 0 else "✅ Legit"
-                        st.markdown(f"**{m}** — {verdict} &nbsp;·&nbsp; Confidence: {v['conf']:.2%}")
-
-                    # ── References ────────────────────────────────
-                    st.markdown(f"""
-                    <div class="ref-box">
-                        <div class="ref-title">📚 References</div>
-                        <div class="ref-row">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
-                        <div class="ref-row">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
+                        <div class="detail-box">
+                            <div class="detail-title">📊 Per-Model Prediction</div>
+                            {per_model_rows}
+                        </div>
+                        <div class="ref-box">
+                            <div class="ref-title">📚 References</div>
+                            <div class="ref-row">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
+                            <div class="ref-row">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
+                        </div>
                     </div>
                     """, unsafe_allow_html=True)
 
