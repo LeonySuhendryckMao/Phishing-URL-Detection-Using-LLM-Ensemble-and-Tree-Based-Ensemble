@@ -94,7 +94,7 @@ LOG_COLS = [
 ]
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
-LLAMA_MODEL   = "meta-llama/llama-3.3-70b-versatile"
+LLAMA_MODEL   = "openai/gpt-oss-120b"
 PAPER_URL     = "https://ieeexplore.ieee.org"
 DATASET_URL   = "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset"
 
