@@ -1,8 +1,9 @@
 import streamlit as st
-import re
 import numpy as np
 import pandas as pd
 import joblib
+import hashlib
+import re
 from urllib.parse import urlparse
 
 # ── Page config ───────────────────────────────────────────────────
@@ -55,7 +56,7 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 </style>
 """, unsafe_allow_html=True)
 
-# ── Constants ─────────────────────────────────────────────────────
+# ── Feature constants ─────────────────────────────────────────────
 FEATURE_COLS = [
     'URLLength', 'DomainLength', 'CharContinuationRate',
     'TLDLegitimateProb', 'TLDLength', 'NoOfSubDomain',
@@ -96,7 +97,7 @@ def load_models():
     xgb = joblib.load('models/xgb_model.pkl')
     return {'Random Forest': rf, 'Decision Tree': dt, 'XGBoost': xgb}
 
-# ── Extract features (36 fitur, URL-only, no HTTP request) ────────
+# ── Extract URL-only features (no fetch) ─────────────────────────
 def extract_features(url):
     parsed = urlparse(url)
     domain = parsed.netloc
@@ -120,18 +121,16 @@ def extract_features(url):
     features['IsHTTPS']                    = 1 if parsed.scheme == 'https' else 0
     features['NoOfAmpersandInURL']         = full.count('&')
 
-    # HTML features default 0 — tidak ada HTTP request
+    # Content features default 0 (no fetch)
     for col in FEATURE_COLS:
         if col not in features:
             features[col] = 0
 
-    # Build DataFrame & log-transform — 36 fitur, sama persis dengan training
     row    = {col: features.get(col, 0) for col in FEATURE_COLS}
     df_num = pd.DataFrame([row])
     for col in LOG_COLS:
         df_num[col] = np.log1p(df_num[col])
-
-    return df_num  # shape: (1, 36)
+    return df_num
 
 # ── Ensemble predict ──────────────────────────────────────────────
 def ensemble_predict(df_input, models):
@@ -208,8 +207,7 @@ if predict:
                     title_class = "result-title-phishing" if is_phishing else "result-title-legit"
 
                     per_model_html = "".join([
-                        f"<div>• <b>{m}</b>: {'🚨 Phishing' if v['pred']==0 else '✅ Legit'} "
-                        f"(conf={v['conf']:.4f})</div>"
+                        f"<div>• <b>{m}</b>: {'🚨 Phishing' if v['pred']==0 else '✅ Legit'} (conf={v['conf']:.4f})</div>"
                         for m, v in per_model.items()
                     ])
 
@@ -234,7 +232,7 @@ if predict:
                     st.error(f"Model error: {e}")
 
             else:
-                import hashlib
+                # LLM strategies: dummy
                 hash_val    = int(hashlib.md5(url.encode()).hexdigest(), 16)
                 is_phishing = hash_val % 3 == 0
                 confidence  = 0.87 if is_phishing else 0.91
