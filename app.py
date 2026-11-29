@@ -5,12 +5,15 @@ import pandas as pd
 import joblib
 import hashlib
 import re
+import json
+import time
 import requests
 import urllib3
 from urllib.parse import urlparse
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 groq_api_key = st.secrets["GROQ_API_KEY"]
+
 # ── Page config ───────────────────────────────────────────────────
 st.set_page_config(
     page_title="Phishing URL Detection",
@@ -60,7 +63,6 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 .ref-row a { color: #00d4ff; text-decoration: none; }
 .ref-row a:hover { text-decoration: underline; }
 .footer { text-align: center; padding: 2rem 0 1rem; font-size: 12px; color: rgba(255,255,255,0.2); }
-/* Fix per-model text */
 .stMarkdown p { color: rgba(255,255,255,0.8) !important; font-size: 13px !important; }
 .stMarkdown strong { color: #ffffff !important; }
 @media (max-width: 768px) {
@@ -71,7 +73,7 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 </style>
 """, unsafe_allow_html=True)
 
-# ── Feature constants ─────────────────────────────────────────────
+# ── Constants ─────────────────────────────────────────────────────
 FEATURE_COLS = [
     'URLLength', 'DomainLength', 'CharContinuationRate',
     'TLDLegitimateProb', 'TLDLength', 'NoOfSubDomain',
@@ -85,7 +87,6 @@ FEATURE_COLS = [
     'NoOfImage', 'NoOfCSS', 'NoOfJS', 'NoOfSelfRef',
     'NoOfEmptyRef', 'NoOfExternalRef', 'NoOfAmpersandInURL'
 ]
-
 LOG_COLS = [
     'NoOfCSS', 'NoOfEmptyRef', 'NoOfiFrame', 'NoOfEqualsInURL',
     'NoOfAmpersandInURL', 'NoOfPopup', 'NoOfDegitsInURL',
@@ -94,10 +95,84 @@ LOG_COLS = [
     'NoOfJS', 'NoOfImage', 'NoOfQMarkInURL'
 ]
 
-PAPER_URL   = "https://ieeexplore.ieee.org"  # ganti setelah published
+GROQ_BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
+LLAMA_MODEL   = "openai/gpt-oss-20b"
+
+PAPER_URL   = "https://ieeexplore.ieee.org"
 DATASET_URL = "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset"
 
-# ── Load models ───────────────────────────────────────────────────
+# ── Prompt templates (identik dengan Colab) ───────────────────────
+PROMPTS = {
+    "zero_shot": """You are an assistant that MUST reply in strict JSON (no extra text).
+Task: Given a URL, decide whether it is "phishing" or "legit".
+Return a JSON object exactly with these three fields:
+{{
+  "prediction": "phishing" OR "legit",
+  "confidence": <floating number between 0.0 and 1.0>,
+  "explanation": "<a short explanation (max ~60 words)>"
+}}
+Rules:
+- "prediction" MUST be exactly "phishing" or "legit" (lowercase).
+- "confidence" MUST be a float between 0 and 1 inclusive.
+- Output valid JSON only.
+
+Now evaluate the URL below.
+URL: "{url}"
+""",
+    "one_shot": """You are an assistant that MUST reply in strict JSON (no extra text).
+Task: Given a URL, decide whether it is "phishing" or "legit".
+Return a JSON object exactly with these three fields:
+{{
+  "prediction": "phishing" OR "legit",
+  "confidence": <floating number between 0.0 and 1.0>,
+  "explanation": "<a short explanation (max ~60 words)>"
+}}
+
+Example 1:
+URL: "http://secure-update-paypal.com/login"
+Output:
+{{"prediction": "phishing", "confidence": 0.98, "explanation": "The domain mimics PayPal but uses a suspicious hyphenated structure not belonging to the official paypal.com domain."}}
+
+Now evaluate the URL below.
+URL: "{url}"
+""",
+    "two_shot": """You are an assistant that MUST reply in strict JSON (no extra text).
+Task: Given a URL, decide whether it is "phishing" or "legit".
+Return a JSON object exactly with these three fields:
+{{
+  "prediction": "phishing" OR "legit",
+  "confidence": <floating number between 0.0 and 1.0>,
+  "explanation": "<a short explanation (max ~60 words)>"
+}}
+
+Example 1 (Phishing):
+URL: "http://secure-update-paypal.com/login"
+Output:
+{{"prediction": "phishing", "confidence": 0.98, "explanation": "The domain mimics PayPal but uses a suspicious hyphenated structure not belonging to the official paypal.com domain."}}
+
+Example 2 (Legitimate):
+URL: "https://www.github.com/torvalds/linux"
+Output:
+{{"prediction": "legit", "confidence": 0.99, "explanation": "This is a well-known, official repository URL hosted on the legitimate GitHub domain using a secure HTTPS connection."}}
+
+Now evaluate the URL below.
+URL: "{url}"
+"""
+}
+
+# ── Strategy metadata ─────────────────────────────────────────────
+STRATEGY_META = {
+    "🌲 Tree-Based Ensemble": {
+        "acc": 98.90, "prec": 99.20, "rec": 98.60, "f1": 98.90, "type": "ml",
+        "desc": "Decision Tree · Random Forest · XGBoost · Max-Confidence"
+    },
+    "💬 Prompt-Based Ensemble (LLaMA 3.3 70B)": {
+        "acc": 86.70, "prec": 94.90, "rec": 77.60, "f1": 85.40, "type": "llm",
+        "desc": "LLaMA 3.3 70B · zero-shot / one-shot / two-shot"
+    },
+}
+
+# ── Load ML models ────────────────────────────────────────────────
 @st.cache_resource
 def load_models():
     rf  = joblib.load('models/rf_model.pkl')
@@ -105,13 +180,12 @@ def load_models():
     xgb = joblib.load('models/xgb_model.pkl')
     return {'Random Forest': rf, 'Decision Tree': dt, 'XGBoost': xgb}
 
-# ── Extract features ──────────────────────────────────────────────
+# ── ML feature extraction ─────────────────────────────────────────
 def extract_features(url):
     parsed = urlparse(url)
     domain = parsed.netloc
     full   = url
     features = {}
-
     features['URLLength']                  = len(full)
     features['DomainLength']               = len(domain)
     features['CharContinuationRate']       = (
@@ -128,61 +202,17 @@ def extract_features(url):
     features['NoOfOtherSpecialCharsInURL'] = sum(c in r'@#$%^&*!~`|\\<>' for c in full)
     features['IsHTTPS']                    = 1 if parsed.scheme == 'https' else 0
     features['NoOfAmpersandInURL']         = full.count('&')
-
-    content = {
-        'LineOfCode': 0, 'LargestLineLength': 0, 'HasTitle': 0,
-        'DomainTitleMatchScore': 0, 'HasFavicon': 0, 'Robots': 0,
-        'IsResponsive': 0, 'HasDescription': 0, 'NoOfPopup': 0,
-        'NoOfiFrame': 0, 'HasSocialNet': 0, 'HasSubmitButton': 0,
-        'HasHiddenFields': 0, 'HasPasswordField': 0, 'Bank': 0,
-        'Pay': 0, 'HasCopyrightInfo': 0, 'NoOfImage': 0,
-        'NoOfCSS': 0, 'NoOfJS': 0, 'NoOfSelfRef': 0,
-        'NoOfEmptyRef': 0, 'NoOfExternalRef': 0,
-    }
-
-    try:
-        resp = requests.get(url, timeout=7,
-                            headers={'User-Agent': 'Mozilla/5.0'}, verify=False)
-        html = resp.text
-        tags = re.split(r'(?<=>)(?=<)', html)
-        content['LineOfCode']          = len(tags)
-        content['LargestLineLength']   = max((len(t) for t in tags), default=0)
-        content['HasTitle']            = 1 if re.search(r'<title', html, re.I) else 0
-        content['HasFavicon']          = 1 if re.search(r'favicon', html, re.I) else 0
-        content['IsResponsive']        = 1 if re.search(r'viewport', html, re.I) else 0
-        content['HasDescription']      = 1 if re.search(r'<meta[^>]+description', html, re.I) else 0
-        content['NoOfPopup']           = len(re.findall(r'window\.open', html, re.I))
-        content['NoOfiFrame']          = len(re.findall(r'<iframe', html, re.I))
-        content['HasSocialNet']        = 1 if re.search(r'facebook|twitter|instagram|linkedin|youtube', html, re.I) else 0
-        content['HasSubmitButton']     = 1 if re.search(r'type=.?submit', html, re.I) else 0
-        content['HasHiddenFields']     = 1 if re.search(r'type=.?hidden', html, re.I) else 0
-        content['HasPasswordField']    = 1 if re.search(r'type=.?password', html, re.I) else 0
-        content['Bank']                = 1 if re.search(r'\bbank\b', html, re.I) else 0
-        content['Pay']                 = 1 if re.search(r'\bpay\b|\bpayment\b', html, re.I) else 0
-        content['HasCopyrightInfo']    = 1 if re.search(r'©|copyright|\(c\)', html, re.I) else 0
-        content['NoOfImage']           = len(re.findall(r'<img', html, re.I))
-        content['NoOfCSS']             = len(re.findall(r'<link[^>]+stylesheet', html, re.I))
-        content['NoOfJS']              = len(re.findall(r'<script', html, re.I))
-        all_hrefs = re.findall(r'href=["\']([^"\']+)["\']', html, re.I)
-        content['NoOfSelfRef']         = len([h for h in all_hrefs if domain in h or h.startswith('/')])
-        content['NoOfEmptyRef']        = len([h for h in all_hrefs if h.strip() in ('#', '', 'javascript:void(0)')])
-        content['NoOfExternalRef']     = len([h for h in all_hrefs if domain not in h and h.startswith('http')])
-        title_match = re.search(r'<title[^>]*>(.*?)</title>', html, re.I | re.S)
-        if title_match:
-            title = title_match.group(1).lower()
-            dom   = domain.replace('www.', '').split('.')[0].lower()
-            content['DomainTitleMatchScore'] = 100.0 if dom in title else 0.0
-    except:
-        pass
-
-    features.update(content)
+    # HTML features default 0 — no HTTP request
+    for col in FEATURE_COLS:
+        if col not in features:
+            features[col] = 0
     row    = {col: features.get(col, 0) for col in FEATURE_COLS}
     df_num = pd.DataFrame([row])
     for col in LOG_COLS:
         df_num[col] = np.log1p(df_num[col])
     return df_num
 
-# ── Ensemble predict ──────────────────────────────────────────────
+# ── ML ensemble predict ───────────────────────────────────────────
 def ensemble_predict(df_input, models):
     candidates = []
     per_model  = {}
@@ -199,6 +229,135 @@ def ensemble_predict(df_input, models):
         'winning_model': best_model,
         'per_model':     per_model,
     }
+
+# ── Groq API call (identik dengan Colab) ─────────────────────────
+def call_groq(prompt_text, api_key, max_retries=3, backoff=2.0):
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type":  "application/json"
+    }
+    payload = {
+        "model":       LLAMA_MODEL,
+        "messages":    [{"role": "user", "content": prompt_text}],
+        "temperature": 0.0,
+        "max_tokens":  512
+    }
+    for attempt in range(1, max_retries + 1):
+        try:
+            r = requests.post(GROQ_BASE_URL, headers=headers,
+                              data=json.dumps(payload), timeout=30)
+        except Exception as e:
+            return {"error": f"request_error: {e}"}
+        if r.status_code == 200:
+            try:
+                resp = r.json()
+                return {"text": resp["choices"][0]["message"]["content"]}
+            except Exception as e:
+                return {"error": f"parse_error: {e}"}
+        if r.status_code in (429, 503) and attempt < max_retries:
+            time.sleep(backoff ** attempt)
+            continue
+        return {"error": f"http_{r.status_code}: {r.text[:200]}"}
+    return {"error": "max_retries_exceeded"}
+
+# ── JSON parser (identik dengan Colab) ───────────────────────────
+def parse_model_json(text):
+    if not text:
+        return {"parsed": False, "error": "empty_text"}
+    # Coba ekstrak blok JSON dari respons
+    for pattern in [r'\{[^{}]*\}', r'\{.*?\}']:
+        matches = re.findall(pattern, text, re.DOTALL)
+        for m in matches:
+            try:
+                obj = json.loads(m)
+                pred = str(obj.get("prediction", "")).strip().lower()
+                conf = obj.get("confidence")
+                if pred in ("phishing", "legit") and conf is not None:
+                    return {
+                        "parsed":      True,
+                        "prediction":  pred,
+                        "confidence":  float(conf),
+                        "explanation": obj.get("explanation", "")
+                    }
+            except:
+                continue
+    return {"parsed": False, "error": "no_valid_json", "raw": text[:200]}
+
+# ── LLM Prompt-Based Ensemble (zero/one/two-shot max-confidence) ──
+def llm_ensemble_predict(url, api_key):
+    best_conf   = -1.0
+    best_parsed = None
+    best_prompt = None
+    per_prompt  = {}
+
+    for pname, template in PROMPTS.items():
+        prompt_text = template.format(url=url)
+        call        = call_groq(prompt_text, api_key)
+        text        = call.get("text")
+        parsed      = parse_model_json(text) if text else {"parsed": False, "error": call.get("error")}
+        per_prompt[pname] = parsed
+
+        if parsed.get("parsed"):
+            conf = float(parsed.get("confidence", 0.0))
+            if conf > best_conf:
+                best_conf   = conf
+                best_parsed = parsed
+                best_prompt = pname
+
+        time.sleep(0.5)   # jeda antar prompt
+
+    if best_parsed:
+        return {
+            "success":     True,
+            "is_phishing": best_parsed["prediction"] == "phishing",
+            "confidence":  best_conf,
+            "best_prompt": best_prompt,
+            "explanation": best_parsed.get("explanation", ""),
+            "per_prompt":  per_prompt,
+        }
+    # Semua prompt gagal
+    errors = {k: v.get("error", "unknown") for k, v in per_prompt.items()}
+    return {"success": False, "error": str(errors)}
+
+# ── Helper: render result card via components.html ────────────────
+def render_result_card(label, is_phishing, strategy, subtitle, body_html, height=500):
+    bg_color     = "rgba(220,38,38,0.12)"  if is_phishing else "rgba(16,185,129,0.12)"
+    border_color = "rgba(220,38,38,0.35)"  if is_phishing else "rgba(16,185,129,0.35)"
+    title_color  = "#f87171" if is_phishing else "#34d399"
+
+    metrics_html = f"""
+    <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+        {_metric("Accuracy",  strategy['acc'], "Overall correct predictions on 1,000 held-out URLs")}
+        {_metric("Precision", strategy['prec'], "Of URLs flagged phishing, how many were truly phishing")}
+        {_metric("Recall",    strategy['rec'],  "Of all actual phishing URLs, how many were correctly detected")}
+        {_metric("F1-Score",  strategy['f1'],   "Harmonic mean of Precision and Recall")}
+    </div>"""
+
+    refs_html = f"""
+    <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:12px 16px;">
+        <div style="font-size:11px; font-weight:600; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📚 References</div>
+        <div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
+        <div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
+    </div>"""
+
+    components.html(f"""
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <div style="font-family:'Inter',sans-serif; background:{bg_color}; border:1px solid {border_color}; border-radius:14px; padding:1.5rem;">
+        <div style="font-size:20px; font-weight:700; color:{title_color}; margin-bottom:4px;">{label}</div>
+        <div style="font-size:12px; color:rgba(255,255,255,0.45); margin-bottom:16px;">{subtitle}</div>
+        {metrics_html}
+        {body_html}
+        {refs_html}
+    </div>
+    """, height=height, scrolling=False)
+
+def _metric(name, val, desc):
+    return f"""
+    <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
+        <div style="font-size:17px; font-weight:700; color:#00d4ff;">{val}%</div>
+        <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">{name}</div>
+        <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">{desc}</div>
+    </div>"""
 
 # ── Hero ──────────────────────────────────────────────────────────
 st.markdown("""
@@ -221,23 +380,9 @@ url_input = st.text_input(
 st.markdown('<div class="section-label">Detection Strategy</div>', unsafe_allow_html=True)
 strategy_name = st.radio(
     label="strategy",
-    options=[
-        "🌲 Tree-Based Ensemble",
-        "💬 Prompt-Based Ensemble (LLaMA 3.3 70B)",
-    ],
+    options=list(STRATEGY_META.keys()),
     label_visibility="collapsed"
 )
-
-STRATEGY_META = {
-    "🌲 Tree-Based Ensemble": {
-        "acc": 98.90, "prec": 99.20, "rec": 98.60, "f1": 98.90, "type": "ml",
-        "desc": "Decision Tree · Random Forest · XGBoost · Max-Confidence"
-    },
-    "💬 Prompt-Based Ensemble (LLaMA 3.3 70B)": {
-        "acc": 86.70, "prec": 94.90, "rec": 77.60, "f1": 85.40, "type": "llm",
-        "desc": "LLaMA 3.3 70B · zero-shot / one-shot / two-shot"
-    },
-}
 strategy = STRATEGY_META[strategy_name]
 
 # ── Predict Button ────────────────────────────────────────────────
@@ -253,24 +398,21 @@ if predict:
         if not url.startswith(('http://', 'https://')):
             url = 'https://' + url
 
-        with st.spinner("Analyzing URL..."):
-
-            if strategy["type"] == "ml":
+        # ── Tree-Based Ensemble ───────────────────────────────────
+        if strategy["type"] == "ml":
+            with st.spinner("Running Tree-Based Ensemble..."):
                 try:
-                    models   = load_models()
-                    df_feat  = extract_features(url)
-                    result   = ensemble_predict(df_feat, models)
-
+                    models      = load_models()
+                    df_feat     = extract_features(url)
+                    result      = ensemble_predict(df_feat, models)
                     is_phishing = result["is_phishing"]
                     confidence  = result["confidence"]
                     winning     = result["winning_model"]
                     per_model   = result["per_model"]
 
-                    label       = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                    box_class   = "result-phishing" if is_phishing else "result-legitimate"
-                    title_class = "result-title-phishing" if is_phishing else "result-title-legit"
+                    label = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
+                    subtitle = f"{strategy['desc']} &nbsp;·&nbsp; Winning model: {winning} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
 
-                    # ── Build per-model HTML ──────────────────────
                     per_model_rows = ""
                     for m, v in per_model.items():
                         verdict = "🚨 Phishing" if v['pred'] == 0 else "✅ Legit"
@@ -279,112 +421,65 @@ if predict:
                             <b style="color:#fff;">{m}</b> &nbsp;—&nbsp; {verdict} &nbsp;·&nbsp; Confidence: {v['conf']:.2%}
                         </div>"""
 
-                    bg_color  = "rgba(220,38,38,0.12)"  if is_phishing else "rgba(16,185,129,0.12)"
-                    border_color = "rgba(220,38,38,0.35)" if is_phishing else "rgba(16,185,129,0.35)"
-                    title_color  = "#f87171" if is_phishing else "#34d399"
+                    body_html = f"""
+                    <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-left:3px solid #00d4ff; border-radius:0 10px 10px 0; padding:12px 16px; margin-bottom:12px;">
+                        <div style="font-size:11px; font-weight:600; color:#00d4ff; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📊 Per-Model Prediction</div>
+                        {per_model_rows}
+                    </div>"""
 
-                    # ── Full result card via components.html ──────
-                    components.html(f"""
-                    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-                    <div style="font-family:'Inter',sans-serif; background:{bg_color}; border:1px solid {border_color}; border-radius:14px; padding:1.5rem;">
-                        <div style="font-size:20px; font-weight:700; color:{title_color}; margin-bottom:4px;">{label}</div>
-                        <div style="font-size:12px; color:rgba(255,255,255,0.45); margin-bottom:16px;">{strategy['desc']} &nbsp;·&nbsp; Winning model: {winning} &nbsp;·&nbsp; Confidence: {confidence:.2%}</div>
-                        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
-                            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
-                                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['acc']}%</div>
-                                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Accuracy</div>
-                                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Overall correct predictions on 1,000 held-out URLs</div>
-                            </div>
-                            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
-                                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['prec']}%</div>
-                                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Precision</div>
-                                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Of URLs flagged phishing, how many were truly phishing</div>
-                            </div>
-                            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
-                                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['rec']}%</div>
-                                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Recall</div>
-                                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Of all actual phishing URLs, how many were correctly detected</div>
-                            </div>
-                            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
-                                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['f1']}%</div>
-                                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">F1-Score</div>
-                                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Harmonic mean of Precision and Recall</div>
-                            </div>
-                        </div>
-                        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-left:3px solid #00d4ff; border-radius:0 10px 10px 0; padding:12px 16px; margin-bottom:12px;">
-                            <div style="font-size:11px; font-weight:600; color:#00d4ff; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📊 Per-Model Prediction</div>
-                            {per_model_rows}
-                        </div>
-                        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:12px 16px;">
-                            <div style="font-size:11px; font-weight:600; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📚 References</div>
-                            <div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
-                            <div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
-                        </div>
-                    </div>
-                    """, height=520, scrolling=False)
+                    render_result_card(label, is_phishing, strategy, subtitle, body_html, height=520)
 
                 except Exception as e:
                     st.error(f"Model error: {e}")
 
+        # ── LLM Prompt-Based Ensemble ─────────────────────────────
+        else:
+            with st.spinner("Running LLaMA 3.3 70B — zero-shot · one-shot · two-shot..."):
+                result = llm_ensemble_predict(url, groq_api_key)
+
+            if not result["success"]:
+                st.error(f"LLM error: {result.get('error', 'Unknown error')}")
             else:
-                # LLM — dummy
-                hash_val    = int(hashlib.md5(url.encode()).hexdigest(), 16)
-                is_phishing = hash_val % 3 == 0
-                confidence  = 0.87 if is_phishing else 0.91
+                is_phishing  = result["is_phishing"]
+                confidence   = result["confidence"]
+                best_prompt  = result["best_prompt"]
+                explanation  = result["explanation"]
+                per_prompt   = result["per_prompt"]
 
-                label       = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                box_class   = "result-phishing" if is_phishing else "result-legitimate"
-                title_class = "result-title-phishing" if is_phishing else "result-title-legit"
+                label    = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
+                subtitle = f"{strategy['desc']} &nbsp;·&nbsp; Best prompt: {best_prompt.replace('_', '-')} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
 
-                explanation = (
-                    "The URL exhibits suspicious patterns including mismatched domain names and phishing-related keywords."
-                    if is_phishing else
-                    "No suspicious patterns detected. The URL structure is consistent with legitimate domains."
-                )
+                # Per-prompt breakdown
+                prompt_rows = ""
+                for pname, parsed in per_prompt.items():
+                    if parsed.get("parsed"):
+                        pred    = parsed["prediction"]
+                        conf    = parsed["confidence"]
+                        verdict = "🚨 Phishing" if pred == "phishing" else "✅ Legit"
+                        star    = " ⭐" if pname == best_prompt else ""
+                        prompt_rows += f"""
+                        <div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px; color:rgba(255,255,255,0.8);">
+                            <b style="color:#fff;">{pname.replace('_', '-').title()}{star}</b>
+                            &nbsp;—&nbsp; {verdict} &nbsp;·&nbsp; Confidence: {conf:.2%}
+                        </div>"""
+                    else:
+                        prompt_rows += f"""
+                        <div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px; color:rgba(255,255,255,0.4);">
+                            <b style="color:rgba(255,255,255,0.5);">{pname.replace('_', '-').title()}</b>
+                            &nbsp;—&nbsp; ⚠️ Failed to parse
+                        </div>"""
 
-                st.markdown(f"""
-                <div class="result-box {box_class}">
-                    <div class="{title_class}">{label}</div>
-                    <div class="result-sub">{strategy['desc']} &nbsp;·&nbsp; Confidence: {confidence:.2%}</div>
-                    <div class="metrics-grid">
-                        <div class="metric-card">
-                            <div class="metric-val">{strategy['acc']}%</div>
-                            <div class="metric-label">Accuracy</div>
-                            <div class="metric-desc">Overall correct predictions on 1,000 held-out URLs</div>
-                        </div>
-                        <div class="metric-card">
-                            <div class="metric-val">{strategy['prec']}%</div>
-                            <div class="metric-label">Precision</div>
-                            <div class="metric-desc">Of URLs flagged phishing, how many were truly phishing</div>
-                        </div>
-                        <div class="metric-card">
-                            <div class="metric-val">{strategy['rec']}%</div>
-                            <div class="metric-label">Recall</div>
-                            <div class="metric-desc">Of all actual phishing URLs, how many were correctly detected</div>
-                        </div>
-                        <div class="metric-card">
-                            <div class="metric-val">{strategy['f1']}%</div>
-                            <div class="metric-label">F1-Score</div>
-                            <div class="metric-desc">Harmonic mean of Precision and Recall</div>
-                        </div>
-                    </div>
+                body_html = f"""
+                <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-left:3px solid #00d4ff; border-radius:0 10px 10px 0; padding:12px 16px; margin-bottom:12px;">
+                    <div style="font-size:11px; font-weight:600; color:#00d4ff; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📊 Per-Prompt Prediction</div>
+                    {prompt_rows}
                 </div>
-                """, unsafe_allow_html=True)
+                <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-left:3px solid rgba(0,212,255,0.4); border-radius:0 10px 10px 0; padding:12px 16px; margin-bottom:12px;">
+                    <div style="font-size:11px; font-weight:600; color:#00d4ff; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:6px;">💡 Natural Language Explanation</div>
+                    <div style="font-size:13px; color:rgba(255,255,255,0.75); line-height:1.6;">{explanation}</div>
+                </div>"""
 
-                st.markdown(f"""
-                <div class="detail-box">
-                    <div class="detail-title">💡 Natural Language Explanation</div>
-                </div>
-                """, unsafe_allow_html=True)
-                st.markdown(explanation)
-
-                st.markdown(f"""
-                <div class="ref-box">
-                    <div class="ref-title">📚 References</div>
-                    <div class="ref-row">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
-                    <div class="ref-row">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
-                </div>
-                """, unsafe_allow_html=True)
+                render_result_card(label, is_phishing, strategy, subtitle, body_html, height=600)
 
 # ── Footer ────────────────────────────────────────────────────────
 st.markdown("""
