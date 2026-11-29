@@ -106,7 +106,7 @@ STRATEGY_META = {
 }
 
 # ── References ────────────────────────────────────────────────────
-PAPER_URL   = "https://ieeexplore.ieee.org"  # ganti dengan link paper asli setelah published
+PAPER_URL   = "https://drive.google.com/file/d/1OjBMotyMm4w4l6OyQ7uvuGOaL42KvWSZ/view?usp=sharing"  # ganti dengan link paper asli setelah published
 DATASET_URL = "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset"
 
 # ── Load models ───────────────────────────────────────────────────
@@ -257,7 +257,7 @@ if predict:
             ref_html = f"""
             <div class="ref-box">
                 <div class="ref-title">📚 References</div>
-                <div class="ref-row">📄 <b>Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
+                <div class="ref-row">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
                 <div class="ref-row">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
             </div>
             """
