@@ -277,15 +277,13 @@ if predict:
                     css_class   = "result-phishing" if is_phishing else "result-legitimate"
                     title_class = "result-title-phishing" if is_phishing else "result-title-legit"
 
-                    per_model_html = ""
-                    for m, v in per_model.items():
-                        verdict = "🚨 Phishing" if v['pred'] == 0 else "✅ Legit"
-                        per_model_html += f"""
-                        <div class="model-row">
-                            <span class="model-name">{m}</span>
-                            <span class="model-verdict">{verdict}</span>
-                            <span class="model-conf">Confidence: {v['conf']:.2%}</span>
-                        </div>"""
+                    per_model_html = "".join([
+                        f"<p style='margin:4px 0; font-size:13px; color:rgba(255,255,255,0.75);'>"
+                        f"{'🚨' if v['pred']==0 else '✅'} <b>{m}</b> — "
+                        f"{'Phishing' if v['pred']==0 else 'Legit'} &nbsp;·&nbsp; "
+                        f"Confidence: {v['conf']:.2%}</p>"
+                        for m, v in per_model.items()
+                    ])
 
                     st.markdown(f"""
                     <div class="{css_class}">
