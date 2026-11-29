@@ -40,8 +40,9 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 .stRadio > div > label p, .stRadio > div > label span, .stRadio > div > label div, .stRadio label { color: #fff !important; font-size: 14px !important; }
 .stRadio > div > label:hover { background: rgba(0,212,255,0.08) !important; border-color: rgba(0,212,255,0.25) !important; }
 .stButton > button { width: 100%; background: linear-gradient(135deg, #00d4ff, #0088cc) !important; color: #0a0f1e !important; border: none !important; border-radius: 10px !important; font-weight: 700 !important; font-size: 15px !important; padding: 14px !important; }
-.result-phishing { background: rgba(220,38,38,0.12); border: 1px solid rgba(220,38,38,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; }
-.result-legitimate { background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); border-radius: 14px; padding: 1.5rem; margin-top: 1rem; }
+.result-box { border-radius: 14px; padding: 1.5rem; margin-top: 1rem; }
+.result-phishing { background: rgba(220,38,38,0.12); border: 1px solid rgba(220,38,38,0.35); }
+.result-legitimate { background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); }
 .result-title-phishing { font-size: 20px; font-weight: 700; color: #f87171; margin-bottom: 4px; }
 .result-title-legit { font-size: 20px; font-weight: 700; color: #34d399; margin-bottom: 4px; }
 .result-sub { font-size: 12px; color: rgba(255,255,255,0.45); margin-bottom: 16px; }
@@ -50,13 +51,8 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 .metric-val { font-size: 17px; font-weight: 700; color: #00d4ff; }
 .metric-label { font-size: 10px; color: rgba(255,255,255,0.4); margin-top: 3px; text-transform: uppercase; letter-spacing: 0.05em; }
 .metric-desc { font-size: 9px; color: rgba(255,255,255,0.25); margin-top: 2px; line-height: 1.3; }
-.model-detail { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-left: 3px solid #00d4ff; border-radius: 0 10px 10px 0; padding: 12px 16px; margin-top: 12px; font-size: 13px; color: rgba(255,255,255,0.65); line-height: 1.8; }
-.model-detail-title { font-size: 11px; font-weight: 600; color: #00d4ff; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
-.model-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
-.model-row:last-child { border-bottom: none; }
-.model-name { font-weight: 500; color: rgba(255,255,255,0.8); }
-.model-verdict { font-size: 12px; }
-.model-conf { font-size: 11px; color: rgba(255,255,255,0.4); }
+.detail-box { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-left: 3px solid #00d4ff; border-radius: 0 10px 10px 0; padding: 12px 16px; margin-top: 12px; }
+.detail-title { font-size: 11px; font-weight: 600; color: #00d4ff; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
 .ref-box { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 12px 16px; margin-top: 12px; }
 .ref-title { font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.4); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
 .ref-row { font-size: 12px; color: rgba(255,255,255,0.5); margin: 4px 0; }
@@ -67,7 +63,6 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
     .hero h1 { font-size: 18px; }
     .metrics-grid { grid-template-columns: repeat(2, 1fr); }
     .result-title-phishing, .result-title-legit { font-size: 16px; }
-    .model-row { flex-direction: column; align-items: flex-start; gap: 2px; }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -95,18 +90,7 @@ LOG_COLS = [
     'NoOfJS', 'NoOfImage', 'NoOfQMarkInURL'
 ]
 
-# ── Strategy metadata ─────────────────────────────────────────────
-STRATEGY_META = {
-    "🤖 Model-Based Ensemble":                  {"acc": 86.00, "prec": 93.10, "rec": 77.80, "f1": 84.70, "type": "llm"},
-    "💬 Prompt-Based Ensemble (LLaMA 3.3 70B)": {"acc": 86.70, "prec": 94.90, "rec": 77.60, "f1": 85.40, "type": "llm"},
-    "💬 Prompt-Based Ensemble (GPT-OSS 120B)":  {"acc": 81.60, "prec": 96.70, "rec": 65.40, "f1": 78.00, "type": "llm"},
-    "💬 Prompt-Based Ensemble (Qwen 3.6-27B)":  {"acc": 73.50, "prec": 99.20, "rec": 47.40, "f1": 64.10, "type": "llm"},
-    "🔀 Hybrid-Based Ensemble":                 {"acc": 74.50, "prec": 99.20, "rec": 49.40, "f1": 65.90, "type": "llm"},
-    "🌲 Tree-Based Ensemble":                   {"acc": 98.90, "prec": 99.20, "rec": 98.60, "f1": 98.90, "type": "ml"},
-}
-
-# ── References ────────────────────────────────────────────────────
-PAPER_URL   = "https://drive.google.com/file/d/1OjBMotyMm4w4l6OyQ7uvuGOaL42KvWSZ/view?usp=sharing"  # ganti dengan link paper asli setelah published
+PAPER_URL   = "https://ieeexplore.ieee.org"  # ganti setelah published
 DATASET_URL = "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset"
 
 # ── Load models ───────────────────────────────────────────────────
@@ -233,9 +217,23 @@ url_input = st.text_input(
 st.markdown('<div class="section-label">Detection Strategy</div>', unsafe_allow_html=True)
 strategy_name = st.radio(
     label="strategy",
-    options=list(STRATEGY_META.keys()),
+    options=[
+        "🌲 Tree-Based Ensemble",
+        "💬 Prompt-Based Ensemble (LLaMA 3.3 70B)",
+    ],
     label_visibility="collapsed"
 )
+
+STRATEGY_META = {
+    "🌲 Tree-Based Ensemble": {
+        "acc": 98.90, "prec": 99.20, "rec": 98.60, "f1": 98.90, "type": "ml",
+        "desc": "Decision Tree · Random Forest · XGBoost · Max-Confidence"
+    },
+    "💬 Prompt-Based Ensemble (LLaMA 3.3 70B)": {
+        "acc": 86.70, "prec": 94.90, "rec": 77.60, "f1": 85.40, "type": "llm",
+        "desc": "LLaMA 3.3 70B · zero-shot / one-shot / two-shot"
+    },
+}
 strategy = STRATEGY_META[strategy_name]
 
 # ── Predict Button ────────────────────────────────────────────────
@@ -253,20 +251,11 @@ if predict:
 
         with st.spinner("Analyzing URL..."):
 
-            # ── References HTML ───────────────────────────────────
-            ref_html = f"""
-            <div class="ref-box">
-                <div class="ref-title">📚 References</div>
-                <div class="ref-row">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
-                <div class="ref-row">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
-            </div>
-            """
-
             if strategy["type"] == "ml":
                 try:
                     models   = load_models()
-                    df_input = extract_features(url)
-                    result   = ensemble_predict(df_input, models)
+                    df_feat  = extract_features(url)
+                    result   = ensemble_predict(df_feat, models)
 
                     is_phishing = result["is_phishing"]
                     confidence  = result["confidence"]
@@ -274,25 +263,14 @@ if predict:
                     per_model   = result["per_model"]
 
                     label       = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                    css_class   = "result-phishing" if is_phishing else "result-legitimate"
+                    box_class   = "result-phishing" if is_phishing else "result-legitimate"
                     title_class = "result-title-phishing" if is_phishing else "result-title-legit"
 
-                    per_model_html = "".join([
-                        f"<p style='margin:4px 0; font-size:13px; color:rgba(255,255,255,0.75);'>"
-                        f"{'🚨' if v['pred']==0 else '✅'} <b>{m}</b> — "
-                        f"{'Phishing' if v['pred']==0 else 'Legit'} &nbsp;·&nbsp; "
-                        f"Confidence: {v['conf']:.2%}</p>"
-                        for m, v in per_model.items()
-                    ])
-
+                    # ── Main result card ──────────────────────────
                     st.markdown(f"""
-                    <div class="{css_class}">
+                    <div class="result-box {box_class}">
                         <div class="{title_class}">{label}</div>
-                        <div class="result-sub">
-                            Strategy: Tree-Based Ensemble (RF + DT + XGBoost) &nbsp;·&nbsp;
-                            Winning model: {winning} &nbsp;·&nbsp;
-                            Confidence: {confidence:.2%}
-                        </div>
+                        <div class="result-sub">{strategy['desc']} &nbsp;·&nbsp; Winning model: {winning} &nbsp;·&nbsp; Confidence: {confidence:.2%}</div>
                         <div class="metrics-grid">
                             <div class="metric-card">
                                 <div class="metric-val">{strategy['acc']}%</div>
@@ -302,7 +280,7 @@ if predict:
                             <div class="metric-card">
                                 <div class="metric-val">{strategy['prec']}%</div>
                                 <div class="metric-label">Precision</div>
-                                <div class="metric-desc">Of URLs flagged as phishing, how many were truly phishing</div>
+                                <div class="metric-desc">Of URLs flagged phishing, how many were truly phishing</div>
                             </div>
                             <div class="metric-card">
                                 <div class="metric-val">{strategy['rec']}%</div>
@@ -315,11 +293,25 @@ if predict:
                                 <div class="metric-desc">Harmonic mean of Precision and Recall</div>
                             </div>
                         </div>
-                        <div class="model-detail">
-                            <div class="model-detail-title">📊 Per-Model Prediction</div>
-                            {per_model_html}
-                        </div>
-                        {ref_html}
+                    </div>
+                    """, unsafe_allow_html=True)
+
+                    # ── Per-model prediction ──────────────────────
+                    st.markdown("""
+                    <div class="detail-box">
+                        <div class="detail-title">📊 Per-Model Prediction</div>
+                    </div>
+                    """, unsafe_allow_html=True)
+                    for m, v in per_model.items():
+                        verdict = "🚨 Phishing" if v['pred'] == 0 else "✅ Legit"
+                        st.markdown(f"**{m}** — {verdict} &nbsp;·&nbsp; Confidence: {v['conf']:.2%}")
+
+                    # ── References ────────────────────────────────
+                    st.markdown(f"""
+                    <div class="ref-box">
+                        <div class="ref-title">📚 References</div>
+                        <div class="ref-row">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
+                        <div class="ref-row">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
                     </div>
                     """, unsafe_allow_html=True)
 
@@ -327,12 +319,13 @@ if predict:
                     st.error(f"Model error: {e}")
 
             else:
+                # LLM — dummy
                 hash_val    = int(hashlib.md5(url.encode()).hexdigest(), 16)
                 is_phishing = hash_val % 3 == 0
                 confidence  = 0.87 if is_phishing else 0.91
 
                 label       = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                css_class   = "result-phishing" if is_phishing else "result-legitimate"
+                box_class   = "result-phishing" if is_phishing else "result-legitimate"
                 title_class = "result-title-phishing" if is_phishing else "result-title-legit"
 
                 explanation = (
@@ -342,11 +335,9 @@ if predict:
                 )
 
                 st.markdown(f"""
-                <div class="{css_class}">
+                <div class="result-box {box_class}">
                     <div class="{title_class}">{label}</div>
-                    <div class="result-sub">
-                        Strategy: {strategy_name.split(' ', 1)[1]} &nbsp;·&nbsp; Confidence: {confidence:.2%}
-                    </div>
+                    <div class="result-sub">{strategy['desc']} &nbsp;·&nbsp; Confidence: {confidence:.2%}</div>
                     <div class="metrics-grid">
                         <div class="metric-card">
                             <div class="metric-val">{strategy['acc']}%</div>
@@ -356,7 +347,7 @@ if predict:
                         <div class="metric-card">
                             <div class="metric-val">{strategy['prec']}%</div>
                             <div class="metric-label">Precision</div>
-                            <div class="metric-desc">Of URLs flagged as phishing, how many were truly phishing</div>
+                            <div class="metric-desc">Of URLs flagged phishing, how many were truly phishing</div>
                         </div>
                         <div class="metric-card">
                             <div class="metric-val">{strategy['rec']}%</div>
@@ -369,11 +360,21 @@ if predict:
                             <div class="metric-desc">Harmonic mean of Precision and Recall</div>
                         </div>
                     </div>
-                    <div class="model-detail">
-                        <div class="model-detail-title">💡 Natural Language Explanation</div>
-                        {explanation}
-                    </div>
-                    {ref_html}
+                </div>
+                """, unsafe_allow_html=True)
+
+                st.markdown(f"""
+                <div class="detail-box">
+                    <div class="detail-title">💡 Natural Language Explanation</div>
+                </div>
+                """, unsafe_allow_html=True)
+                st.markdown(explanation)
+
+                st.markdown(f"""
+                <div class="ref-box">
+                    <div class="ref-title">📚 References</div>
+                    <div class="ref-row">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
+                    <div class="ref-row">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
                 </div>
                 """, unsafe_allow_html=True)
 
