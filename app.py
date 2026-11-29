@@ -4,7 +4,11 @@ import pandas as pd
 import joblib
 import hashlib
 import re
+import requests
+import urllib3
 from urllib.parse import urlparse
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # ── Page config ───────────────────────────────────────────────────
 st.set_page_config(
@@ -97,13 +101,14 @@ def load_models():
     xgb = joblib.load('models/xgb_model.pkl')
     return {'Random Forest': rf, 'Decision Tree': dt, 'XGBoost': xgb}
 
-# ── Extract URL-only features (no fetch) ─────────────────────────
+# ── Extract features (URL + fetch konten) ────────────────────────
 def extract_features(url):
     parsed = urlparse(url)
     domain = parsed.netloc
     full   = url
-
     features = {}
+
+    # URL-based features
     features['URLLength']                  = len(full)
     features['DomainLength']               = len(domain)
     features['CharContinuationRate']       = (
@@ -121,11 +126,54 @@ def extract_features(url):
     features['IsHTTPS']                    = 1 if parsed.scheme == 'https' else 0
     features['NoOfAmpersandInURL']         = full.count('&')
 
-    # Content features default 0 (no fetch)
-    for col in FEATURE_COLS:
-        if col not in features:
-            features[col] = 0
+    # Content features (default 0)
+    content = {
+        'LineOfCode': 0, 'LargestLineLength': 0, 'HasTitle': 0,
+        'DomainTitleMatchScore': 0, 'HasFavicon': 0, 'Robots': 0,
+        'IsResponsive': 0, 'HasDescription': 0, 'NoOfPopup': 0,
+        'NoOfiFrame': 0, 'HasSocialNet': 0, 'HasSubmitButton': 0,
+        'HasHiddenFields': 0, 'HasPasswordField': 0, 'Bank': 0,
+        'Pay': 0, 'HasCopyrightInfo': 0, 'NoOfImage': 0,
+        'NoOfCSS': 0, 'NoOfJS': 0, 'NoOfSelfRef': 0,
+        'NoOfEmptyRef': 0, 'NoOfExternalRef': 0,
+    }
 
+    try:
+        resp = requests.get(url, timeout=7,
+                            headers={'User-Agent': 'Mozilla/5.0'}, verify=False)
+        html = resp.text
+        tags = re.split(r'(?<=>)(?=<)', html)
+        content['LineOfCode']          = len(tags)
+        content['LargestLineLength']   = max((len(t) for t in tags), default=0)
+        content['HasTitle']            = 1 if re.search(r'<title', html, re.I) else 0
+        content['HasFavicon']          = 1 if re.search(r'favicon', html, re.I) else 0
+        content['IsResponsive']        = 1 if re.search(r'viewport', html, re.I) else 0
+        content['HasDescription']      = 1 if re.search(r'<meta[^>]+description', html, re.I) else 0
+        content['NoOfPopup']           = len(re.findall(r'window\.open', html, re.I))
+        content['NoOfiFrame']          = len(re.findall(r'<iframe', html, re.I))
+        content['HasSocialNet']        = 1 if re.search(r'facebook|twitter|instagram|linkedin|youtube', html, re.I) else 0
+        content['HasSubmitButton']     = 1 if re.search(r'type=.?submit', html, re.I) else 0
+        content['HasHiddenFields']     = 1 if re.search(r'type=.?hidden', html, re.I) else 0
+        content['HasPasswordField']    = 1 if re.search(r'type=.?password', html, re.I) else 0
+        content['Bank']                = 1 if re.search(r'\bbank\b', html, re.I) else 0
+        content['Pay']                 = 1 if re.search(r'\bpay\b|\bpayment\b', html, re.I) else 0
+        content['HasCopyrightInfo']    = 1 if re.search(r'©|copyright|\(c\)', html, re.I) else 0
+        content['NoOfImage']           = len(re.findall(r'<img', html, re.I))
+        content['NoOfCSS']             = len(re.findall(r'<link[^>]+stylesheet', html, re.I))
+        content['NoOfJS']              = len(re.findall(r'<script', html, re.I))
+        all_hrefs = re.findall(r'href=["\']([^"\']+)["\']', html, re.I)
+        content['NoOfSelfRef']         = len([h for h in all_hrefs if domain in h or h.startswith('/')])
+        content['NoOfEmptyRef']        = len([h for h in all_hrefs if h.strip() in ('#', '', 'javascript:void(0)')])
+        content['NoOfExternalRef']     = len([h for h in all_hrefs if domain not in h and h.startswith('http')])
+        title_match = re.search(r'<title[^>]*>(.*?)</title>', html, re.I | re.S)
+        if title_match:
+            title = title_match.group(1).lower()
+            dom   = domain.replace('www.', '').split('.')[0].lower()
+            content['DomainTitleMatchScore'] = 100.0 if dom in title else 0.0
+    except:
+        pass  # Kalau fetch gagal, fitur konten tetap 0
+
+    features.update(content)
     row    = {col: features.get(col, 0) for col in FEATURE_COLS}
     df_num = pd.DataFrame([row])
     for col in LOG_COLS:
