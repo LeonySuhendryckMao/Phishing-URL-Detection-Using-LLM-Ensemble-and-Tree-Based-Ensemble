@@ -48,7 +48,6 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 .loader-text { font-size:14px; font-weight:500; color:#fff; }
 .loader-sub { font-size:12px; color:rgba(255,255,255,0.5); margin-top:2px; }
 @keyframes spin { to { transform:rotate(360deg); } }
-[data-testid="stExpander"] summary, [data-testid="stExpander"] summary p, [data-testid="stExpander"] summary span { color:#fff !important; }
 .footer { text-align: center; padding: 2rem 0 1rem; font-size: 12px; color: rgba(255,255,255,0.2); }
 @media (max-width: 768px) {
     .hero h1 { font-size: 18px; }
@@ -466,13 +465,11 @@ if predict:
                         </div>"""
 
                     render_result(label, is_phishing, strategy, sub_text,
-                                  "📊 Per-Model Prediction", per_model_html, ref_html, height=500)
+                                  "📊 Per-Model Prediction", per_model_html, ref_html, height=720)
 
                     if not fetch_info["ok"]:
                         st.warning("The page content could not be fetched, so content-based features were set to 0. "
                                    "This prediction relies on the URL structure only and may be unreliable.")
-                    with st.expander("🔧 Debug: fetched page info"):
-                        st.code(json.dumps(fetch_info, indent=2, default=str), language="json")
                 except Exception as e:
                     st.error(f"Model error: {e}")
 
@@ -519,7 +516,7 @@ if predict:
                     </div>"""
 
                     render_result(label, is_phishing, strategy, sub_text,
-                                  "📊 Per-Prompt Prediction", per_prompt_html, ref_html, height=560)
+                                  "📊 Per-Prompt Prediction", per_prompt_html, ref_html, height=800)
 
 # ── Footer ────────────────────────────────────────────────────────
 st.markdown("""
