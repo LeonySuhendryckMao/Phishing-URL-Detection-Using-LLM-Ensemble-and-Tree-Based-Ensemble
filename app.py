@@ -6,14 +6,11 @@ import joblib
 import re
 import json
 import time
-import datetime
 import requests
 import urllib3
 from urllib.parse import urlparse
-from pathlib import Path
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-groq_api_key = st.secrets["GROQ_API_KEY"]
 
 # ── Page config ───────────────────────────────────────────────────
 st.set_page_config(
@@ -45,28 +42,16 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 .stRadio > div > label p, .stRadio > div > label span, .stRadio > div > label div, .stRadio label { color: #fff !important; font-size: 14px !important; }
 .stRadio > div > label:hover { background: rgba(0,212,255,0.08) !important; border-color: rgba(0,212,255,0.25) !important; }
 .stButton > button { width: 100%; background: linear-gradient(135deg, #00d4ff, #0088cc) !important; color: #0a0f1e !important; border: none !important; border-radius: 10px !important; font-weight: 700 !important; font-size: 15px !important; padding: 14px !important; }
-.result-box { border-radius: 14px; padding: 1.5rem; margin-top: 1rem; }
-.result-phishing { background: rgba(220,38,38,0.12); border: 1px solid rgba(220,38,38,0.35); }
-.result-legitimate { background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); }
-.result-title-phishing { font-size: 20px; font-weight: 700; color: #f87171; margin-bottom: 4px; }
-.result-title-legit { font-size: 20px; font-weight: 700; color: #34d399; margin-bottom: 4px; }
-.result-sub { font-size: 12px; color: rgba(255,255,255,0.45); margin-bottom: 16px; }
-.metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
-.metric-card { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 12px 8px; text-align: center; }
-.metric-val { font-size: 17px; font-weight: 700; color: #00d4ff; }
-.metric-label { font-size: 10px; color: rgba(255,255,255,0.4); margin-top: 3px; text-transform: uppercase; letter-spacing: 0.05em; }
-.metric-desc { font-size: 9px; color: rgba(255,255,255,0.25); margin-top: 2px; line-height: 1.3; }
-.detail-box { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-left: 3px solid #00d4ff; border-radius: 0 10px 10px 0; padding: 12px 16px; margin-top: 12px; }
-.detail-title { font-size: 11px; font-weight: 600; color: #00d4ff; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
-.ref-box { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 12px 16px; margin-top: 12px; }
-.ref-title { font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.4); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+
+.loader-wrap { display:flex; align-items:center; gap:16px; background:rgba(0,212,255,0.08); border:1px solid rgba(0,212,255,0.25); border-radius:14px; padding:1.25rem 1.5rem; margin-top:1rem; }
+.loader-ring { width:28px; height:28px; border:3px solid rgba(255,255,255,0.15); border-top-color:#00d4ff; border-radius:50%; animation:spin 0.8s linear infinite; flex-shrink:0; }
+.loader-text { font-size:14px; font-weight:500; color:#fff; }
+.loader-sub { font-size:12px; color:rgba(255,255,255,0.5); margin-top:2px; }
+@keyframes spin { to { transform:rotate(360deg); } }
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary p, [data-testid="stExpander"] summary span { color:#fff !important; }
 .footer { text-align: center; padding: 2rem 0 1rem; font-size: 12px; color: rgba(255,255,255,0.2); }
-.stMarkdown p { color: rgba(255,255,255,0.8) !important; font-size: 13px !important; }
-.stMarkdown strong { color: #ffffff !important; }
 @media (max-width: 768px) {
     .hero h1 { font-size: 18px; }
-    .metrics-grid { grid-template-columns: repeat(2, 1fr); }
-    .result-title-phishing, .result-title-legit { font-size: 16px; }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -93,46 +78,12 @@ LOG_COLS = [
     'NoOfJS', 'NoOfImage', 'NoOfQMarkInURL'
 ]
 
-GROQ_BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
-LLAMA_MODEL   = "openai/gpt-oss-120b"
-PAPER_URL     = "https://ieeexplore.ieee.org"
-DATASET_URL   = "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset"
+PAPER_URL   = "https://ieeexplore.ieee.org"
+DATASET_URL = "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset"
 
-# ── Daily usage counter (persisted via file) ──────────────────────
-USAGE_FILE  = Path("llm_usage.json")
-DAILY_LIMIT = 75
+LLM_API_URL   = "https://openrouter.ai/api/v1/chat/completions"
+LLAMA_MODEL   = "meta-llama/llama-3.3-70b-instruct"  # OpenRouter model id
 
-def _today() -> str:
-    return datetime.datetime.utcnow().strftime("%Y-%m-%d")
-
-def load_usage() -> dict:
-    """Baca counter dari file; reset otomatis jika hari berbeda."""
-    try:
-        if USAGE_FILE.exists():
-            data = json.loads(USAGE_FILE.read_text())
-            if data.get("date") == _today():
-                return data
-    except Exception:
-        pass
-    return {"date": _today(), "count": 0}
-
-def save_usage(data: dict):
-    try:
-        USAGE_FILE.write_text(json.dumps(data))
-    except Exception:
-        pass
-
-def increment_usage() -> int:
-    """Tambah 1 ke counter, return nilai baru."""
-    data = load_usage()
-    data["count"] += 1
-    save_usage(data)
-    return data["count"]
-
-def get_usage() -> int:
-    return load_usage()["count"]
-
-# ── Prompt templates ──────────────────────────────────────────────
 PROMPTS = {
     "zero_shot": """You are an assistant that MUST reply in strict JSON (no extra text).
 Task: Given a URL, decide whether it is "phishing" or "legit".
@@ -191,7 +142,6 @@ URL: "{url}"
 """
 }
 
-# ── Strategy metadata ─────────────────────────────────────────────
 STRATEGY_META = {
     "🌲 Tree-Based Ensemble": {
         "acc": 98.90, "prec": 99.20, "rec": 98.60, "f1": 98.90, "type": "ml",
@@ -199,7 +149,7 @@ STRATEGY_META = {
     },
     "💬 Prompt-Based Ensemble (LLaMA 3.3 70B)": {
         "acc": 86.70, "prec": 94.90, "rec": 77.60, "f1": 85.40, "type": "llm",
-        "desc": "LLaMA 3.3 70B · zero-shot / one-shot / two-shot"
+        "desc": "LLaMA 3.3 70B · zero-shot / one-shot / two-shot · Max-Confidence"
     },
 }
 
@@ -211,7 +161,7 @@ def load_models():
     xgb = joblib.load('models/xgb_model.pkl')
     return {'Random Forest': rf, 'Decision Tree': dt, 'XGBoost': xgb}
 
-# ── ML feature extraction ─────────────────────────────────────────
+# ── Extract features ──────────────────────────────────────────────
 def extract_features(url):
     parsed = urlparse(url)
     domain = parsed.netloc
@@ -233,17 +183,75 @@ def extract_features(url):
     features['NoOfOtherSpecialCharsInURL'] = sum(c in r'@#$%^&*!~`|\\<>' for c in full)
     features['IsHTTPS']                    = 1 if parsed.scheme == 'https' else 0
     features['NoOfAmpersandInURL']         = full.count('&')
-    for col in FEATURE_COLS:
-        if col not in features:
-            features[col] = 0
+    content = {
+        'LineOfCode': 0, 'LargestLineLength': 0, 'HasTitle': 0,
+        'DomainTitleMatchScore': 0, 'HasFavicon': 0, 'Robots': 0,
+        'IsResponsive': 0, 'HasDescription': 0, 'NoOfPopup': 0,
+        'NoOfiFrame': 0, 'HasSocialNet': 0, 'HasSubmitButton': 0,
+        'HasHiddenFields': 0, 'HasPasswordField': 0, 'Bank': 0,
+        'Pay': 0, 'HasCopyrightInfo': 0, 'NoOfImage': 0,
+        'NoOfCSS': 0, 'NoOfJS': 0, 'NoOfSelfRef': 0,
+        'NoOfEmptyRef': 0, 'NoOfExternalRef': 0,
+    }
+    fetch_info = {"ok": False, "status": None, "html_len": 0, "error": None}
+    try:
+        resp = None
+        for _attempt in range(2):
+            try:
+                resp = requests.get(url, timeout=10, headers={'User-Agent': 'Mozilla/5.0'}, verify=False)
+                break
+            except Exception as _e:
+                fetch_info["error"] = f"{type(_e).__name__}: {str(_e)[:120]}"
+        if resp is None:
+            raise RuntimeError(fetch_info["error"] or "no response")
+        html = resp.text
+        fetch_info["status"]   = resp.status_code
+        fetch_info["html_len"] = len(html)
+        fetch_info["ok"]       = (resp.status_code == 200 and len(html) > 0)
+        if not fetch_info["ok"]:
+            raise RuntimeError(f"HTTP {resp.status_code}")
+        fetch_info["error"] = None
+        tags = re.split(r'(?<=>)(?=<)', html)
+        content['LineOfCode']          = len(tags)
+        content['LargestLineLength']   = max((len(t) for t in tags), default=0)
+        content['HasTitle']            = 1 if re.search(r'<title', html, re.I) else 0
+        content['HasFavicon']          = 1 if re.search(r'favicon', html, re.I) else 0
+        content['IsResponsive']        = 1 if re.search(r'viewport', html, re.I) else 0
+        content['HasDescription']      = 1 if re.search(r'<meta[^>]+description', html, re.I) else 0
+        content['NoOfPopup']           = len(re.findall(r'window\.open', html, re.I))
+        content['NoOfiFrame']          = len(re.findall(r'<iframe', html, re.I))
+        content['HasSocialNet']        = 1 if re.search(r'facebook|twitter|instagram|linkedin|youtube', html, re.I) else 0
+        content['HasSubmitButton']     = 1 if re.search(r'type=.?submit', html, re.I) else 0
+        content['HasHiddenFields']     = 1 if re.search(r'type=.?hidden', html, re.I) else 0
+        content['HasPasswordField']    = 1 if re.search(r'type=.?password', html, re.I) else 0
+        content['Bank']                = 1 if re.search(r'\bbank\b', html, re.I) else 0
+        content['Pay']                 = 1 if re.search(r'\bpay\b|\bpayment\b', html, re.I) else 0
+        content['HasCopyrightInfo']    = 1 if re.search(r'©|copyright|\(c\)', html, re.I) else 0
+        content['NoOfImage']           = len(re.findall(r'<img', html, re.I))
+        content['NoOfCSS']             = len(re.findall(r'<link[^>]+stylesheet', html, re.I))
+        content['NoOfJS']              = len(re.findall(r'<script', html, re.I))
+        all_hrefs = re.findall(r'href=["\']([^"\']+)["\']', html, re.I)
+        content['NoOfSelfRef']         = len([h for h in all_hrefs if domain in h or h.startswith('/')])
+        content['NoOfEmptyRef']        = len([h for h in all_hrefs if h.strip() in ('#', '', 'javascript:void(0)')])
+        content['NoOfExternalRef']     = len([h for h in all_hrefs if domain not in h and h.startswith('http')])
+        title_match = re.search(r'<title[^>]*>(.*?)</title>', html, re.I | re.S)
+        if title_match:
+            title = title_match.group(1).lower()
+            dom   = domain.replace('www.', '').split('.')[0].lower()
+            content['DomainTitleMatchScore'] = 100.0 if dom in title else 0.0
+    except Exception as e:
+        fetch_info["ok"] = False
+        fetch_info["error"] = fetch_info["error"] or f"{type(e).__name__}: {str(e)[:150]}"
+    features.update(content)
     row    = {col: features.get(col, 0) for col in FEATURE_COLS}
     df_num = pd.DataFrame([row])
     for col in LOG_COLS:
         df_num[col] = np.log1p(df_num[col])
-    return df_num
+    fetch_info["content"] = content
+    return df_num, fetch_info
 
-# ── ML ensemble predict ───────────────────────────────────────────
-def ensemble_predict(df_input, models):
+# ── ML Ensemble predict ───────────────────────────────────────────
+def ml_ensemble_predict(df_input, models):
     candidates = []
     per_model  = {}
     for mname, model in models.items():
@@ -260,145 +268,134 @@ def ensemble_predict(df_input, models):
         'per_model':     per_model,
     }
 
-# ── Groq API call ─────────────────────────────────────────────────
-def call_groq(prompt_text, api_key, max_retries=3, backoff=2.0):
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    payload = {
-        "model": LLAMA_MODEL, "messages": [{"role": "user", "content": prompt_text}],
-        "temperature": 0.0, "max_tokens": 512
+# ── LLM: call OpenRouter API ────────────────────────────────────────────
+def call_llm(url, prompt_type, api_key):
+    prompt_text = PROMPTS[prompt_type].format(url=url)
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json"
     }
-    for attempt in range(1, max_retries + 1):
-        try:
-            r = requests.post(GROQ_BASE_URL, headers=headers,
-                              data=json.dumps(payload), timeout=30)
-        except Exception as e:
-            return {"error": f"request_error: {e}"}
+    payload = {
+        "model":       LLAMA_MODEL,
+        "messages":    [{"role": "user", "content": prompt_text}],
+        "temperature": 0.0,
+        "max_tokens":  512,
+    }
+    try:
+        r = requests.post(LLM_API_URL, headers=headers,
+                          data=json.dumps(payload), timeout=30)
         if r.status_code == 200:
-            try:
-                resp = r.json()
-                return {"text": resp["choices"][0]["message"]["content"]}
-            except Exception as e:
-                return {"error": f"parse_error: {e}"}
-        if r.status_code in (429, 503) and attempt < max_retries:
-            time.sleep(backoff ** attempt)
-            continue
-        return {"error": f"http_{r.status_code}: {r.text[:200]}"}
-    return {"error": "max_retries_exceeded"}
+            text = r.json()["choices"][0]["message"]["content"]
+            return text
+        return None
+    except:
+        return None
 
-# ── JSON parser ───────────────────────────────────────────────────
-def parse_model_json(text):
+# ── LLM: parse JSON response ──────────────────────────────────────
+def parse_llm_response(text):
     if not text:
-        return {"parsed": False, "error": "empty_text"}
-    for pattern in [r'\{[^{}]*\}', r'\{.*?\}']:
-        matches = re.findall(pattern, text, re.DOTALL)
-        for m in matches:
-            try:
-                obj  = json.loads(m)
-                pred = str(obj.get("prediction", "")).strip().lower()
-                conf = obj.get("confidence")
-                if pred in ("phishing", "legit") and conf is not None:
-                    return {"parsed": True, "prediction": pred,
-                            "confidence": float(conf), "explanation": obj.get("explanation", "")}
-            except:
-                continue
-    return {"parsed": False, "error": "no_valid_json", "raw": text[:200]}
+        return None
+    text = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL).strip()
+    match = re.search(r'\{.*\}', text, flags=re.DOTALL)
+    if match:
+        try:
+            obj = json.loads(match.group(0))
+            pred = str(obj.get("prediction", "")).strip().lower()
+            conf = float(obj.get("confidence", 0.5))
+            expl = obj.get("explanation", "")
+            if pred in ("phishing", "legit"):
+                return {"prediction": pred, "confidence": conf, "explanation": expl}
+        except:
+            pass
+    return None
 
-# ── LLM ensemble (3 prompts, max-confidence) ──────────────────────
+# ── LLM Ensemble predict ──────────────────────────────────────────
 def llm_ensemble_predict(url, api_key):
-    best_conf, best_parsed, best_prompt = -1.0, None, None
-    per_prompt = {}
-    for pname, template in PROMPTS.items():
-        call   = call_groq(template.format(url=url), api_key)
-        text   = call.get("text")
-        parsed = parse_model_json(text) if text else {"parsed": False, "error": call.get("error")}
-        per_prompt[pname] = parsed
-        if parsed.get("parsed"):
-            conf = float(parsed.get("confidence", 0.0))
-            if conf > best_conf:
-                best_conf, best_parsed, best_prompt = conf, parsed, pname
+    candidates = []
+    per_prompt  = {}
+    for ptype in ["zero_shot", "one_shot", "two_shot"]:
+        text   = call_llm(url, ptype, api_key)
+        parsed = parse_llm_response(text)
+        if parsed:
+            pred = parsed["prediction"]
+            conf = parsed["confidence"]
+            expl = parsed["explanation"]
+            per_prompt[ptype] = {"prediction": pred, "confidence": conf, "explanation": expl}
+            candidates.append((ptype, pred, conf, expl))
         time.sleep(0.5)
-    if best_parsed:
-        return {"success": True, "is_phishing": best_parsed["prediction"] == "phishing",
-                "confidence": best_conf, "best_prompt": best_prompt,
-                "explanation": best_parsed.get("explanation", ""), "per_prompt": per_prompt}
-    return {"success": False, "error": str({k: v.get("error") for k, v in per_prompt.items()})}
 
-# ── Helpers ───────────────────────────────────────────────────────
-def _metric(name, val, desc):
-    return f"""
-    <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
-        <div style="font-size:17px; font-weight:700; color:#00d4ff;">{val}%</div>
-        <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">{name}</div>
-        <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">{desc}</div>
-    </div>"""
+    if not candidates:
+        return None
 
-def render_result_card(label, is_phishing, strategy, subtitle, body_html, height=500):
-    bg     = "rgba(220,38,38,0.12)"  if is_phishing else "rgba(16,185,129,0.12)"
-    border = "rgba(220,38,38,0.35)"  if is_phishing else "rgba(16,185,129,0.35)"
-    color  = "#f87171" if is_phishing else "#34d399"
-    metrics = f"""
-    <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
-        {_metric("Accuracy",  strategy['acc'], "Overall correct predictions on 1,000 held-out URLs")}
-        {_metric("Precision", strategy['prec'], "Of URLs flagged phishing, how many were truly phishing")}
-        {_metric("Recall",    strategy['rec'],  "Of all actual phishing URLs, how many were correctly detected")}
-        {_metric("F1-Score",  strategy['f1'],   "Harmonic mean of Precision and Recall")}
-    </div>"""
-    refs = f"""
-    <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:12px 16px;">
-        <div style="font-size:11px; font-weight:600; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📚 References</div>
-        <div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
-        <div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
-    </div>"""
+    best = max(candidates, key=lambda x: x[2])
+    best_type, best_pred, best_conf, best_expl = best
+
+    return {
+        "is_phishing":    best_pred == "phishing",
+        "confidence":     best_conf,
+        "winning_prompt": best_type.replace("_", "-"),
+        "explanation":    best_expl,
+        "per_prompt":     per_prompt,
+    }
+
+# ── Render result card ────────────────────────────────────────────
+def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_html, ref_html, height=480):
+    bg_color     = "rgba(220,38,38,0.12)"  if is_phishing else "rgba(16,185,129,0.12)"
+    border_color = "rgba(220,38,38,0.35)"  if is_phishing else "rgba(16,185,129,0.35)"
+    title_color  = "#f87171" if is_phishing else "#34d399"
+
     components.html(f"""
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <div style="font-family:'Inter',sans-serif; background:{bg}; border:1px solid {border}; border-radius:14px; padding:1.5rem;">
-        <div style="font-size:20px; font-weight:700; color:{color}; margin-bottom:4px;">{label}</div>
-        <div style="font-size:12px; color:rgba(255,255,255,0.45); margin-bottom:16px;">{subtitle}</div>
-        {metrics}{body_html}{refs}
+    <div style="font-family:'Inter',sans-serif; background:{bg_color}; border:1px solid {border_color}; border-radius:14px; padding:1.5rem;">
+        <div style="font-size:20px; font-weight:700; color:{title_color}; margin-bottom:4px;">{label}</div>
+        <div style="font-size:12px; color:rgba(255,255,255,0.45); margin-bottom:16px;">{sub_text}</div>
+        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
+            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
+                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['acc']}%</div>
+                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Accuracy</div>
+                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Overall correct predictions on 1,000 held-out URLs</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
+                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['prec']}%</div>
+                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Precision</div>
+                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Of URLs flagged phishing, how many were truly phishing</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
+                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['rec']}%</div>
+                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Recall</div>
+                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Of all actual phishing URLs, how many were correctly detected</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
+                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['f1']}%</div>
+                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">F1-Score</div>
+                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Harmonic mean of Precision and Recall</div>
+            </div>
+        </div>
+        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-left:3px solid #00d4ff; border-radius:0 10px 10px 0; padding:12px 16px; margin-bottom:12px;">
+            <div style="font-size:11px; font-weight:600; color:#00d4ff; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">{detail_title}</div>
+            {detail_html}
+        </div>
+        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:12px 16px;">
+            <div style="font-size:11px; font-weight:600; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📚 References</div>
+            {ref_html}
+        </div>
     </div>
     """, height=height, scrolling=False)
 
-# ── Usage badge (ditampilkan saat strategy LLM dipilih) ───────────
-def render_usage_badge(used: int, limit: int = DAILY_LIMIT):
-    pct      = used / limit
-    if pct < 0.6:
-        bar_color = "#22c55e"   # hijau
-        label_color = "#86efac"
-        status = "Available"
-    elif pct < 0.87:
-        bar_color = "#f59e0b"   # kuning
-        label_color = "#fcd34d"
-        status = "Running low"
-    else:
-        bar_color = "#ef4444"   # merah
-        label_color = "#fca5a5"
-        status = "Almost exhausted" if used < limit else "Limit reached"
+from contextlib import contextmanager
 
-    bar_pct  = min(pct * 100, 100)
-    remaining = max(limit - used, 0)
-
-    components.html(f"""
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <div style="font-family:'Inter',sans-serif; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:14px 16px; margin-bottom:4px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <div style="font-size:11px; font-weight:600; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.07em;">
-                ⚡ Daily API Usage — LLaMA 3.3 70B
-            </div>
-            <div style="font-size:11px; font-weight:700; color:{label_color};">{status}</div>
-        </div>
-        <div style="background:rgba(255,255,255,0.08); border-radius:999px; height:7px; overflow:hidden; margin-bottom:8px;">
-            <div style="width:{bar_pct:.1f}%; height:100%; background:{bar_color}; border-radius:999px; transition:width 0.4s;"></div>
-        </div>
-        <div style="display:flex; justify-content:space-between; font-size:12px;">
-            <div style="color:rgba(255,255,255,0.5);">
-                <b style="color:#fff;">{used}</b> / {limit} URLs used today
-            </div>
-            <div style="color:rgba(255,255,255,0.4);">
-                {remaining} remaining · resets at midnight UTC
-            </div>
-        </div>
-    </div>
-    """, height=90, scrolling=False)
+@contextmanager
+def loading(text, sub="Please wait..."):
+    ph = st.empty()
+    ph.markdown(
+        f'<div class="loader-wrap"><div class="loader-ring"></div>'
+        f'<div><div class="loader-text">{text}</div><div class="loader-sub">{sub}</div></div></div>',
+        unsafe_allow_html=True,
+    )
+    try:
+        yield
+    finally:
+        ph.empty()
 
 # ── Hero ──────────────────────────────────────────────────────────
 st.markdown("""
@@ -411,24 +408,30 @@ st.markdown("""
 
 # ── URL Input ─────────────────────────────────────────────────────
 st.markdown('<div class="card-title">🔗 Target URL</div>', unsafe_allow_html=True)
-url_input = st.text_input(
-    label="url", placeholder="https://example.com", label_visibility="collapsed"
-)
+url_input = st.text_input("url", placeholder="https://example.com", label_visibility="collapsed")
 
 # ── Strategy Selection ────────────────────────────────────────────
 st.markdown('<div class="section-label">Detection Strategy</div>', unsafe_allow_html=True)
 strategy_name = st.radio(
-    label="strategy", options=list(STRATEGY_META.keys()), label_visibility="collapsed"
+    "strategy",
+    options=list(STRATEGY_META.keys()),
+    label_visibility="collapsed"
 )
 strategy = STRATEGY_META[strategy_name]
-
-# ── Usage badge (hanya tampil saat LLM dipilih) ───────────────────
-if strategy["type"] == "llm":
-    render_usage_badge(get_usage())
 
 # ── Predict Button ────────────────────────────────────────────────
 st.markdown("<br>", unsafe_allow_html=True)
 predict = st.button("🔍 Detect URL", use_container_width=True)
+
+# ── References HTML ───────────────────────────────────────────────
+ref_html = f"""
+<div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">
+    📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a>
+</div>
+<div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">
+    🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a>
+</div>
+"""
 
 # ── Result ────────────────────────────────────────────────────────
 if predict:
@@ -439,99 +442,84 @@ if predict:
         if not url.startswith(('http://', 'https://')):
             url = 'https://' + url
 
-        # ── Tree-Based Ensemble ───────────────────────────────────
         if strategy["type"] == "ml":
-            with st.spinner("Running Tree-Based Ensemble..."):
+            with loading("Analyzing URL with Tree-Based Ensemble..."):
                 try:
-                    models      = load_models()
-                    df_feat     = extract_features(url)
-                    result      = ensemble_predict(df_feat, models)
+                    models   = load_models()
+                    df_feat, fetch_info = extract_features(url)
+                    result   = ml_ensemble_predict(df_feat, models)
+
                     is_phishing = result["is_phishing"]
                     confidence  = result["confidence"]
                     winning     = result["winning_model"]
                     per_model   = result["per_model"]
 
                     label    = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                    subtitle = f"{strategy['desc']} &nbsp;·&nbsp; Winning model: {winning} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
+                    sub_text = f"{strategy['desc']} &nbsp;·&nbsp; Winning model: {winning} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
 
-                    per_model_rows = "".join([
-                        f"""<div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px; color:rgba(255,255,255,0.8);">
-                            <b style="color:#fff;">{m}</b> &nbsp;—&nbsp; {"🚨 Phishing" if v['pred']==0 else "✅ Legit"} &nbsp;·&nbsp; Confidence: {v['conf']:.2%}
-                        </div>""" for m, v in per_model.items()
-                    ])
-                    body_html = f"""
-                    <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-left:3px solid #00d4ff; border-radius:0 10px 10px 0; padding:12px 16px; margin-bottom:12px;">
-                        <div style="font-size:11px; font-weight:600; color:#00d4ff; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📊 Per-Model Prediction</div>
-                        {per_model_rows}
-                    </div>"""
-                    render_result_card(label, is_phishing, strategy, subtitle, body_html, height=520)
+                    per_model_html = ""
+                    for m, v in per_model.items():
+                        verdict = "🚨 Phishing" if v['pred'] == 0 else "✅ Legit"
+                        per_model_html += f"""
+                        <div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px; color:rgba(255,255,255,0.8);">
+                            <b style="color:#fff;">{m}</b> &nbsp;—&nbsp; {verdict} &nbsp;·&nbsp; Confidence: {v['conf']:.2%}
+                        </div>"""
+
+                    render_result(label, is_phishing, strategy, sub_text,
+                                  "📊 Per-Model Prediction", per_model_html, ref_html, height=500)
+
+                    if not fetch_info["ok"]:
+                        st.warning("The page content could not be fetched, so content-based features were set to 0. "
+                                   "This prediction relies on the URL structure only and may be unreliable.")
+                    with st.expander("🔧 Debug: fetched page info"):
+                        st.code(json.dumps(fetch_info, indent=2, default=str), language="json")
                 except Exception as e:
                     st.error(f"Model error: {e}")
 
-        # ── LLM Prompt-Based Ensemble ─────────────────────────────
         else:
-            current_usage = get_usage()
-            if current_usage >= DAILY_LIMIT:
-                st.error(
-                    f"🚫 Daily limit reached ({DAILY_LIMIT}/{DAILY_LIMIT} URLs). "
-                    "The LLM API quota resets at midnight UTC. "
-                    "Please try again tomorrow or switch to Tree-Based Ensemble."
-                )
-            else:
-                with st.spinner("Running LLaMA 3.3 70B — zero-shot · one-shot · two-shot..."):
-                    result      = llm_ensemble_predict(url, groq_api_key)
-                    new_usage   = increment_usage()
+            # LLM Strategy
+            try:
+                api_key = st.secrets["OPENROUTER_API_KEY"]
+            except:
+                st.error("OPENROUTER_API_KEY not found in Streamlit Secrets. Please add it in Settings → Secrets.")
+                st.stop()
 
-                if not result["success"]:
-                    st.error(f"LLM error: {result.get('error', 'Unknown error')}")
+            with loading("Analyzing URL with LLaMA 3.3 70B (zero/one/two-shot)... This may take ~15 seconds."):
+                result = llm_ensemble_predict(url, api_key)
+
+                if not result:
+                    st.error("LLM prediction failed. Please try again.")
                 else:
-                    is_phishing = result["is_phishing"]
-                    confidence  = result["confidence"]
-                    best_prompt = result["best_prompt"]
-                    explanation = result["explanation"]
-                    per_prompt  = result["per_prompt"]
+                    is_phishing    = result["is_phishing"]
+                    confidence     = result["confidence"]
+                    winning_prompt = result["winning_prompt"]
+                    explanation    = result["explanation"]
+                    per_prompt     = result["per_prompt"]
 
                     label    = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                    subtitle = f"{strategy['desc']} &nbsp;·&nbsp; Best prompt: {best_prompt.replace('_', '-')} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
+                    sub_text = f"{strategy['desc']} &nbsp;·&nbsp; Winning prompt: {winning_prompt} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
 
-                    prompt_rows = ""
-                    for pname, parsed in per_prompt.items():
-                        star = " ⭐" if pname == best_prompt else ""
-                        if parsed.get("parsed"):
-                            verdict = "🚨 Phishing" if parsed["prediction"] == "phishing" else "✅ Legit"
-                            prompt_rows += f"""
-                            <div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px; color:rgba(255,255,255,0.8);">
-                                <b style="color:#fff;">{pname.replace('_','-').title()}{star}</b>
-                                &nbsp;—&nbsp; {verdict} &nbsp;·&nbsp; Confidence: {parsed['confidence']:.2%}
-                            </div>"""
-                        else:
-                            prompt_rows += f"""
-                            <div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px; color:rgba(255,255,255,0.4);">
-                                <b style="color:rgba(255,255,255,0.5);">{pname.replace('_','-').title()}</b>
-                                &nbsp;—&nbsp; ⚠️ Failed to parse
-                            </div>"""
+                    prompt_labels = {
+                        "zero_shot": "Zero-Shot",
+                        "one_shot":  "One-Shot",
+                        "two_shot":  "Two-Shot"
+                    }
 
-                    body_html = f"""
-                    <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-left:3px solid #00d4ff; border-radius:0 10px 10px 0; padding:12px 16px; margin-bottom:12px;">
-                        <div style="font-size:11px; font-weight:600; color:#00d4ff; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📊 Per-Prompt Prediction</div>
-                        {prompt_rows}
-                    </div>
-                    <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-left:3px solid rgba(0,212,255,0.4); border-radius:0 10px 10px 0; padding:12px 16px; margin-bottom:12px;">
-                        <div style="font-size:11px; font-weight:600; color:#00d4ff; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:6px;">💡 Natural Language Explanation</div>
-                        <div style="font-size:13px; color:rgba(255,255,255,0.75); line-height:1.6;">{explanation}</div>
+                    per_prompt_html = ""
+                    for ptype, v in per_prompt.items():
+                        verdict = "🚨 Phishing" if v['prediction'] == "phishing" else "✅ Legit"
+                        per_prompt_html += f"""
+                        <div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px; color:rgba(255,255,255,0.8);">
+                            <b style="color:#fff;">{prompt_labels.get(ptype, ptype)}</b> &nbsp;—&nbsp; {verdict} &nbsp;·&nbsp; Confidence: {v['confidence']:.2%}
+                        </div>"""
+
+                    per_prompt_html += f"""
+                    <div style="margin-top:10px; padding:10px; background:rgba(255,255,255,0.03); border-radius:8px; font-size:12px; color:rgba(255,255,255,0.6); line-height:1.6;">
+                        <b style="color:#00d4ff;">💡 Explanation (best prompt):</b><br>{explanation}
                     </div>"""
 
-                    render_result_card(label, is_phishing, strategy, subtitle, body_html, height=620)
-
-                    # Refresh badge setelah prediksi
-                    st.markdown("<br>", unsafe_allow_html=True)
-                    render_usage_badge(new_usage)
-
-                    # Warning kalau hampir habis
-                    if new_usage >= DAILY_LIMIT:
-                        st.error(f"⚠️ Daily limit reached ({new_usage}/{DAILY_LIMIT}). LLM detection unavailable until midnight UTC.")
-                    elif new_usage >= int(DAILY_LIMIT * 0.87):
-                        st.warning(f"⚠️ Only {DAILY_LIMIT - new_usage} URL detections remaining today.")
+                    render_result(label, is_phishing, strategy, sub_text,
+                                  "📊 Per-Prompt Prediction", per_prompt_html, ref_html, height=560)
 
 # ── Footer ────────────────────────────────────────────────────────
 st.markdown("""
