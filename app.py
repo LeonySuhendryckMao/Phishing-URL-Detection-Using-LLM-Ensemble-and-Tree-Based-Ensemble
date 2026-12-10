@@ -67,16 +67,15 @@ html, body, .stApp { font-family: 'Outfit', sans-serif; }
 .stApp .st-key-theme_toggle button:hover { border-color:var(--accent) !important; background:var(--hover) !important; }
 .stApp .st-key-theme_toggle button p { font-size:18px !important; color:var(--text) !important; }
 
-/* Header card */
-.hero { display:flex; align-items:center; gap:16px; background:var(--card); border:1px solid var(--border); border-radius:20px; padding:1.25rem 1.5rem; margin-bottom:1rem; box-shadow:0 1px 3px var(--shadow); }
-.hero-icon { width:56px; height:56px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:26px; background:var(--icon-bg); border-radius:16px; }
-.hero-eyebrow { font-size:11px; font-weight:600; color:var(--eyebrow); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:2px; }
-.hero h1 { font-size:22px !important; font-weight:700 !important; color:var(--title) !important; line-height:1.3 !important; margin:0 0 4px !important; padding:0 !important; }
+/* Header (centered) */
+.hero { text-align:center; padding:1.5rem 1rem 1.5rem; }
+.hero-badge { display:inline-block; background:var(--accent-soft); color:var(--accent); border:1px solid var(--loader-border); border-radius:999px; font-size:12px; font-weight:500; padding:4px 14px; margin-bottom:16px; letter-spacing:0.05em; }
+.hero h1 { font-size:26px !important; font-weight:700 !important; color:var(--title) !important; line-height:1.35 !important; margin:0 0 10px !important; padding:0 !important; }
 .hero h1 .acc { color:var(--accent); }
-.hero p { font-size:13.5px; color:var(--muted); margin:0; }
+.hero p { font-size:14px; color:var(--muted); max-width:480px; margin:0 auto; }
 
 /* Input card */
-.stApp .st-key-input_card { background:var(--card) !important; border:1px solid var(--border) !important; border-radius:20px !important; box-shadow:0 1px 3px var(--shadow); padding:1rem 1.1rem !important; }
+.stApp .st-key-input_card { background:transparent !important; border:none !important; box-shadow:none !important; padding:0 !important; }
 .card-title { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:8px; }
 .section-label { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; margin:16px 0 8px; }
 
@@ -108,9 +107,9 @@ html, body, .stApp { font-family: 'Outfit', sans-serif; }
 
 .footer { text-align:center; padding:2rem 0 1rem; font-size:12px; color:var(--subtle); line-height:1.6; }
 @media (max-width: 640px) {
-  .hero { padding:1rem; }
+  .hero { padding:1rem 0.5rem; }
   .hero h1 { font-size:18px !important; }
-  .hero-icon { width:46px; height:46px; font-size:22px; }
+  .hero p { font-size:13px; }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -493,12 +492,9 @@ st.button("☀️" if st.session_state.dark else "🌙", key="theme_toggle", on_
 
 st.markdown("""
 <div class="hero">
-    <div class="hero-icon">🛡️</div>
-    <div>
-        <div class="hero-eyebrow">Research Demo · Binus University</div>
-        <h1>Phishing URL Detection Using <span class="acc">LLM Ensemble</span> and Tree-Based Ensemble</h1>
-        <p>Enter a URL and select a detection strategy to classify it as phishing or legitimate.</p>
-    </div>
+    <div class="hero-badge">🛡️ Research Demo · Binus University</div>
+    <h1>Phishing URL Detection Using<br><span class="acc">LLM Ensemble</span> and Tree-Based Ensemble</h1>
+    <p>Enter a URL and select a detection strategy to classify it as phishing or legitimate.</p>
 </div>
 """, unsafe_allow_html=True)
 
