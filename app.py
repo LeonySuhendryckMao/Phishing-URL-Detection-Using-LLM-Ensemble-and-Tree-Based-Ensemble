@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import joblib
 import re
+from html import escape as esc
 import json
 import time
 import requests
@@ -22,35 +23,53 @@ st.set_page_config(
 # ── Custom CSS ────────────────────────────────────────────────────
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
-.stApp { background: linear-gradient(135deg, #0a0f1e 0%, #0d1b2a 50%, #0a1628 100%); min-height: 100vh; }
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
+html, body, .stApp { font-family: 'Outfit', sans-serif; }
+.stApp { background: #f5f7fb; }
 #MainMenu, footer, header { visibility: hidden; }
-.hero { text-align: center; padding: 2.5rem 1rem 1.5rem; }
-.hero-badge { display: inline-block; background: rgba(0,212,255,0.15); color: #00d4ff; border: 1px solid rgba(0,212,255,0.3); border-radius: 999px; font-size: 12px; font-weight: 500; padding: 4px 14px; margin-bottom: 16px; letter-spacing: 0.05em; }
-.hero h1 { font-size: 26px; font-weight: 700; color: #fff; line-height: 1.35; margin-bottom: 10px; }
-.hero h1 span { color: #00d4ff; }
-.hero p { font-size: 14px; color: rgba(255,255,255,0.55); max-width: 480px; margin: 0 auto; }
-.card-title { font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.4); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px; }
-.stTextInput > div > div > input { background: #1a2235 !important; border: 1px solid rgba(255,255,255,0.15) !important; border-radius: 10px !important; color: #fff !important; caret-color: #fff !important; font-family: 'Courier New', monospace !important; font-size: 14px !important; padding: 12px 16px !important; }
-.stTextInput > div > div > input:focus { border-color: #00d4ff !important; box-shadow: 0 0 0 3px rgba(0,212,255,0.15) !important; }
-.stTextInput > div > div > input::placeholder { color: rgba(255,255,255,0.35) !important; }
-.stTextInput > div > div > div, .stTextInput [data-testid="InputInstructions"] { color: rgba(255,255,255,0.45) !important; }
-.section-label { font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.35); text-transform: uppercase; letter-spacing: 0.08em; margin: 16px 0 8px; }
-.stRadio > div { display: flex; flex-direction: column; gap: 8px; }
-.stRadio > div > label { background: rgba(255,255,255,0.06) !important; border: 1px solid rgba(255,255,255,0.12) !important; border-radius: 10px !important; padding: 10px 14px !important; cursor: pointer; }
-.stRadio > div > label p, .stRadio > div > label span, .stRadio > div > label div, .stRadio label { color: #fff !important; font-size: 14px !important; }
-.stRadio > div > label:hover { background: rgba(0,212,255,0.08) !important; border-color: rgba(0,212,255,0.25) !important; }
-.stButton > button { width: 100%; background: linear-gradient(135deg, #00d4ff, #0088cc) !important; color: #0a0f1e !important; border: none !important; border-radius: 10px !important; font-weight: 700 !important; font-size: 15px !important; padding: 14px !important; }
+.block-container { max-width: 780px !important; padding-top: 2rem !important; padding-bottom: 2rem !important; }
 
-.loader-wrap { display:flex; align-items:center; gap:16px; background:rgba(0,212,255,0.08); border:1px solid rgba(0,212,255,0.25); border-radius:14px; padding:1.25rem 1.5rem; margin-top:1rem; }
-.loader-ring { width:28px; height:28px; border:3px solid rgba(255,255,255,0.15); border-top-color:#00d4ff; border-radius:50%; animation:spin 0.8s linear infinite; flex-shrink:0; }
-.loader-text { font-size:14px; font-weight:500; color:#fff; }
-.loader-sub { font-size:12px; color:rgba(255,255,255,0.5); margin-top:2px; }
+/* Header card */
+.hero { display:flex; align-items:center; gap:16px; background:#fff; border:1px solid #e9ecf4; border-radius:20px; padding:1.25rem 1.5rem; margin-bottom:1rem; box-shadow:0 1px 3px rgba(15,23,42,0.05); }
+.hero-icon { width:56px; height:56px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:26px; background:#4361ee; border-radius:16px; }
+.hero-eyebrow { font-size:11px; font-weight:600; color:#059669; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:2px; }
+.hero h1 { font-size:22px !important; font-weight:700 !important; color:#0b1530 !important; line-height:1.3 !important; margin:0 0 4px !important; padding:0 !important; }
+.hero h1 span { color:#4361ee; }
+.hero p { font-size:13.5px; color:#64748b; margin:0; }
+
+/* Input card */
+[data-testid="stVerticalBlockBorderWrapper"] { background:#fff; border:1px solid #e9ecf4 !important; border-radius:20px !important; box-shadow:0 1px 3px rgba(15,23,42,0.05); }
+.card-title { font-size:12px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:8px; }
+.section-label { font-size:12px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:0.08em; margin:16px 0 8px; }
+
+[data-baseweb="input"], [data-baseweb="base-input"] { background:#fff !important; border-radius:12px !important; }
+.stTextInput > div > div > input { background:#fff !important; border:1px solid #dfe3ee !important; border-radius:12px !important; color:#0f172a !important; caret-color:#4361ee !important; font-family:'Courier New', monospace !important; font-size:14px !important; padding:12px 14px !important; }
+.stTextInput > div > div > input:focus { border-color:#4361ee !important; box-shadow:0 0 0 3px rgba(67,97,238,0.15) !important; }
+.stTextInput > div > div > input::placeholder { color:#94a3b8 !important; }
+.stTextInput [data-testid="InputInstructions"] { color:#94a3b8 !important; }
+
+[data-testid="stRadio"] div[role="radiogroup"] { gap:8px; }
+[data-testid="stRadio"] div[role="radiogroup"] > label { background:#fff; border:1px solid #e3e7f1; border-radius:12px; padding:10px 14px; width:100%; transition:all 0.15s; }
+[data-testid="stRadio"] div[role="radiogroup"] > label:hover { border-color:#4361ee; background:#f5f7ff; }
+[data-testid="stRadio"] div[role="radiogroup"] > label:has(input:checked) { border:2px solid #4361ee; background:#eef2ff; padding:9px 13px; }
+[data-testid="stRadio"] label p { color:#0f172a !important; font-size:14px !important; font-weight:500 !important; }
+
+.stButton > button { width:100%; background:#4361ee !important; border:none !important; border-radius:12px !important; font-weight:600 !important; font-size:15px !important; padding:12px !important; box-shadow:0 4px 12px rgba(67,97,238,0.25); }
+.stButton > button:hover { background:#3a56d4 !important; }
+.stButton > button, .stButton > button p { color:#fff !important; }
+
+/* Loader */
+.loader-wrap { display:flex; align-items:center; gap:16px; background:#eef2ff; border:1px solid #dbe3ff; border-radius:16px; padding:1.1rem 1.4rem; margin-top:1rem; }
+.loader-ring { width:28px; height:28px; border:3px solid #dbe3ff; border-top-color:#4361ee; border-radius:50%; animation:spin 0.8s linear infinite; flex-shrink:0; }
+.loader-text { font-size:14px; font-weight:600; color:#0f172a; }
+.loader-sub { font-size:12px; color:#64748b; margin-top:2px; }
 @keyframes spin { to { transform:rotate(360deg); } }
-.footer { text-align: center; padding: 2rem 0 1rem; font-size: 12px; color: rgba(255,255,255,0.2); }
-@media (max-width: 768px) {
-    .hero h1 { font-size: 18px; }
+
+.footer { text-align:center; padding:2rem 0 1rem; font-size:12px; color:#94a3b8; line-height:1.6; }
+@media (max-width: 640px) {
+  .hero { padding:1rem; }
+  .hero h1 { font-size:18px !important; }
+  .hero-icon { width:46px; height:46px; font-size:22px; }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -338,47 +357,76 @@ def llm_ensemble_predict(url, api_key):
     }
 
 # ── Render result card ────────────────────────────────────────────
+RESULT_CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
+* { box-sizing:border-box; margin:0; padding:0; }
+body { font-family:'Outfit', sans-serif; background:transparent; color:#0f172a; }
+.card { border-radius:20px; padding:1.4rem; }
+.title { font-size:21px; font-weight:700; margin-bottom:4px; }
+.sub { font-size:12.5px; color:#64748b; margin-bottom:16px; line-height:1.5; }
+.grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px; }
+.m { background:#fff; border:1px solid #e9ecf4; border-radius:14px; padding:12px 10px; text-align:center; box-shadow:0 1px 2px rgba(15,23,42,0.04); }
+.mv { font-size:20px; font-weight:700; }
+.ml { font-size:10px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:0.06em; margin-top:2px; }
+.bar { height:5px; background:#eef1f8; border-radius:99px; margin:8px 0 6px; overflow:hidden; }
+.bar span { display:block; height:100%; border-radius:99px; }
+.md { font-size:9.5px; color:#94a3b8; line-height:1.35; }
+.box { background:#fff; border:1px solid #e9ecf4; border-radius:14px; padding:14px 16px; margin-bottom:12px; }
+.box:last-child { margin-bottom:0; }
+.box h4 { font-size:11px; font-weight:600; color:#4361ee; text-transform:uppercase; letter-spacing:0.07em; margin-bottom:8px; }
+.row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid #eef1f8; font-size:13px; }
+.row:last-of-type { border-bottom:none; }
+.name { font-weight:600; color:#0f172a; }
+.r { display:flex; align-items:center; gap:10px; }
+.pill { font-size:11px; font-weight:600; padding:3px 10px; border-radius:99px; white-space:nowrap; }
+.pill.ph { background:#ffe4e6; color:#e11d48; }
+.pill.lg { background:#d1fae5; color:#059669; }
+.conf { font-size:12px; color:#64748b; white-space:nowrap; }
+.expl { margin-top:10px; padding:10px 12px; background:#f5f7ff; border-radius:10px; font-size:12px; color:#475569; line-height:1.6; }
+.expl b { color:#4361ee; }
+.ref { font-size:12px; color:#64748b; margin:5px 0; line-height:1.5; }
+.ref a { color:#4361ee; text-decoration:none; font-weight:500; }
+.ref a:hover { text-decoration:underline; }
+@media (max-width:560px) { .grid { grid-template-columns:repeat(2,1fr); } .row { flex-wrap:wrap; } }
+"""
+
 def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_html, ref_html, height=480):
-    bg_color     = "rgba(220,38,38,0.12)"  if is_phishing else "rgba(16,185,129,0.12)"
-    border_color = "rgba(220,38,38,0.35)"  if is_phishing else "rgba(16,185,129,0.35)"
-    title_color  = "#f87171" if is_phishing else "#34d399"
+    if is_phishing:
+        bg, border, tcolor = "#fff1f2", "#fecdd3", "#e11d48"
+    else:
+        bg, border, tcolor = "#ecfdf5", "#a7f3d0", "#059669"
+
+    def metric(value, name, desc, color):
+        return (
+            f'<div class="m"><div class="mv" style="color:{color};">{value}%</div>'
+            f'<div class="ml">{name}</div>'
+            f'<div class="bar"><span style="width:{value}%; background:{color};"></span></div>'
+            f'<div class="md">{desc}</div></div>'
+        )
+
+    metrics = (
+        metric(strategy['acc'],  "Accuracy",  "Overall correct predictions on 1,000 held-out URLs", "#4361ee")
+        + metric(strategy['prec'], "Precision", "Of URLs flagged phishing, how many were truly phishing", "#0ea5b7")
+        + metric(strategy['rec'],  "Recall",    "Of all actual phishing URLs, how many were correctly detected", "#059669")
+        + metric(strategy['f1'],   "F1-Score",  "Harmonic mean of Precision and Recall", "#7c3aed")
+    )
 
     components.html(f"""
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <div style="font-family:'Inter',sans-serif; background:{bg_color}; border:1px solid {border_color}; border-radius:14px; padding:1.5rem;">
-        <div style="font-size:20px; font-weight:700; color:{title_color}; margin-bottom:4px;">{label}</div>
-        <div style="font-size:12px; color:rgba(255,255,255,0.45); margin-bottom:16px;">{sub_text}</div>
-        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px;">
-            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
-                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['acc']}%</div>
-                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Accuracy</div>
-                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Overall correct predictions on 1,000 held-out URLs</div>
-            </div>
-            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
-                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['prec']}%</div>
-                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Precision</div>
-                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Of URLs flagged phishing, how many were truly phishing</div>
-            </div>
-            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
-                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['rec']}%</div>
-                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">Recall</div>
-                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Of all actual phishing URLs, how many were correctly detected</div>
-            </div>
-            <div style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:12px 8px; text-align:center;">
-                <div style="font-size:17px; font-weight:700; color:#00d4ff;">{strategy['f1']}%</div>
-                <div style="font-size:10px; color:rgba(255,255,255,0.4); margin-top:3px; text-transform:uppercase;">F1-Score</div>
-                <div style="font-size:9px; color:rgba(255,255,255,0.25); margin-top:2px; line-height:1.3;">Harmonic mean of Precision and Recall</div>
-            </div>
-        </div>
-        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-left:3px solid #00d4ff; border-radius:0 10px 10px 0; padding:12px 16px; margin-bottom:12px;">
-            <div style="font-size:11px; font-weight:600; color:#00d4ff; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">{detail_title}</div>
-            {detail_html}
-        </div>
-        <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:12px 16px;">
-            <div style="font-size:11px; font-weight:600; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">📚 References</div>
-            {ref_html}
-        </div>
+    <style>{RESULT_CSS}</style>
+    <div class="card" style="background:{bg}; border:1px solid {border};">
+        <div class="title" style="color:{tcolor};">{label}</div>
+        <div class="sub">{sub_text}</div>
+        <div class="grid">{metrics}</div>
+        <div class="box"><h4>{detail_title}</h4>{detail_html}</div>
+        <div class="box"><h4 style="color:#64748b;">📚 References</h4>{ref_html}</div>
     </div>
+    <script>
+      function fit() {{ try {{ window.frameElement.style.height = (document.body.scrollHeight + 4) + 'px'; }} catch (e) {{}} }}
+      window.addEventListener('load', fit);
+      window.addEventListener('resize', fit);
+      setTimeout(fit, 300);
+      setTimeout(fit, 1200);
+    </script>
     """, height=height, scrolling=False)
 
 from contextlib import contextmanager
@@ -399,37 +447,37 @@ def loading(text, sub="Please wait..."):
 # ── Hero ──────────────────────────────────────────────────────────
 st.markdown("""
 <div class="hero">
-    <div class="hero-badge">🛡️ Research Demo · Binus University</div>
-    <h1>Phishing URL Detection Using<br><span>LLM Ensemble</span> and Tree-Based Ensemble</h1>
-    <p>Enter a URL and select a detection strategy to classify it as phishing or legitimate.</p>
+    <div class="hero-icon">🛡️</div>
+    <div>
+        <div class="hero-eyebrow">Research Demo · Binus University</div>
+        <h1>Phishing URL Detection Using <span>LLM Ensemble</span> and Tree-Based Ensemble</h1>
+        <p>Enter a URL and select a detection strategy to classify it as phishing or legitimate.</p>
+    </div>
 </div>
 """, unsafe_allow_html=True)
 
-# ── URL Input ─────────────────────────────────────────────────────
-st.markdown('<div class="card-title">🔗 Target URL</div>', unsafe_allow_html=True)
-url_input = st.text_input("url", placeholder="https://example.com", label_visibility="collapsed")
+with st.container(border=True):
+    # ── URL Input ─────────────────────────────────────────────────────
+    st.markdown('<div class="card-title">🔗 Target URL</div>', unsafe_allow_html=True)
+    url_input = st.text_input("url", placeholder="https://example.com", label_visibility="collapsed")
 
-# ── Strategy Selection ────────────────────────────────────────────
-st.markdown('<div class="section-label">Detection Strategy</div>', unsafe_allow_html=True)
-strategy_name = st.radio(
-    "strategy",
-    options=list(STRATEGY_META.keys()),
-    label_visibility="collapsed"
-)
-strategy = STRATEGY_META[strategy_name]
+    # ── Strategy Selection ────────────────────────────────────────────
+    st.markdown('<div class="section-label">Detection Strategy</div>', unsafe_allow_html=True)
+    strategy_name = st.radio(
+        "strategy",
+        options=list(STRATEGY_META.keys()),
+        label_visibility="collapsed"
+    )
+    strategy = STRATEGY_META[strategy_name]
 
-# ── Predict Button ────────────────────────────────────────────────
-st.markdown("<br>", unsafe_allow_html=True)
-predict = st.button("🔍 Detect URL", use_container_width=True)
+    # ── Predict Button ────────────────────────────────────────────────
+    st.markdown("<br>", unsafe_allow_html=True)
+    predict = st.button("🔍 Detect URL", use_container_width=True)
 
 # ── References HTML ───────────────────────────────────────────────
 ref_html = f"""
-<div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">
-    📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a>
-</div>
-<div style="font-size:12px; color:rgba(255,255,255,0.5); margin:4px 0;">
-    🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank" style="color:#00d4ff; text-decoration:none;">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a>
-</div>
+<div class="ref">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
+<div class="ref">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
 """
 
 # ── Result ────────────────────────────────────────────────────────
@@ -458,14 +506,11 @@ if predict:
 
                     per_model_html = ""
                     for m, v in per_model.items():
-                        verdict = "🚨 Phishing" if v['pred'] == 0 else "✅ Legit"
-                        per_model_html += f"""
-                        <div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px; color:rgba(255,255,255,0.8);">
-                            <b style="color:#fff;">{m}</b> &nbsp;—&nbsp; {verdict} &nbsp;·&nbsp; Confidence: {v['conf']:.2%}
-                        </div>"""
+                        pill = '<span class="pill ph">🚨 Phishing</span>' if v['pred'] == 0 else '<span class="pill lg">✅ Legit</span>'
+                        per_model_html += f"""<div class="row"><span class="name">{m}</span><span class="r">{pill}<span class="conf">Confidence: {v['conf']:.2%}</span></span></div>"""
 
                     render_result(label, is_phishing, strategy, sub_text,
-                                  "📊 Per-Model Prediction", per_model_html, ref_html, height=720)
+                                  "📊 Per-Model Prediction", per_model_html, ref_html, height=760)
 
                     if not fetch_info["ok"]:
                         st.warning("The page content could not be fetched, so content-based features were set to 0. "
@@ -504,19 +549,13 @@ if predict:
 
                     per_prompt_html = ""
                     for ptype, v in per_prompt.items():
-                        verdict = "🚨 Phishing" if v['prediction'] == "phishing" else "✅ Legit"
-                        per_prompt_html += f"""
-                        <div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px; color:rgba(255,255,255,0.8);">
-                            <b style="color:#fff;">{prompt_labels.get(ptype, ptype)}</b> &nbsp;—&nbsp; {verdict} &nbsp;·&nbsp; Confidence: {v['confidence']:.2%}
-                        </div>"""
+                        pill = '<span class="pill ph">🚨 Phishing</span>' if v['prediction'] == "phishing" else '<span class="pill lg">✅ Legit</span>'
+                        per_prompt_html += f"""<div class="row"><span class="name">{prompt_labels.get(ptype, ptype)}</span><span class="r">{pill}<span class="conf">Confidence: {v['confidence']:.2%}</span></span></div>"""
 
-                    per_prompt_html += f"""
-                    <div style="margin-top:10px; padding:10px; background:rgba(255,255,255,0.03); border-radius:8px; font-size:12px; color:rgba(255,255,255,0.6); line-height:1.6;">
-                        <b style="color:#00d4ff;">💡 Explanation (best prompt):</b><br>{explanation}
-                    </div>"""
+                    per_prompt_html += f"""<div class="expl"><b>💡 Explanation (best prompt):</b><br>{esc(str(explanation))}</div>"""
 
                     render_result(label, is_phishing, strategy, sub_text,
-                                  "📊 Per-Prompt Prediction", per_prompt_html, ref_html, height=800)
+                                  "📊 Per-Prompt Prediction", per_prompt_html, ref_html, height=860)
 
 # ── Footer ────────────────────────────────────────────────────────
 st.markdown("""
