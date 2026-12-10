@@ -21,51 +21,92 @@ st.set_page_config(
 )
 
 # ── Custom CSS ────────────────────────────────────────────────────
+# ── Theme (light / dark) ──────────────────────────────────────────
+THEMES = {
+    "light": dict(
+        bg="#f5f7fb", card="#ffffff", border="#e9ecf4", text="#0f172a", title="#0b1530",
+        muted="#64748b", subtle="#94a3b8", accent="#4361ee", accent_soft="#eef2ff", hover="#f5f7ff",
+        input_bg="#ffffff", input_border="#dfe3ee", option_border="#e3e7f1", track="#eef1f8",
+        shadow="rgba(15,23,42,0.05)", focus="rgba(67,97,238,0.15)", btn="#4361ee", btn_hover="#3a56d4",
+        btn_shadow="rgba(67,97,238,0.25)", eyebrow="#059669", icon_bg="#4361ee",
+        ph_bg="#fff1f2", ph_border="#fecdd3", ph_text="#e11d48", ph_pill="#ffe4e6",
+        lg_bg="#ecfdf5", lg_border="#a7f3d0", lg_text="#059669", lg_pill="#d1fae5",
+        expl_bg="#f5f7ff", loader_bg="#eef2ff", loader_border="#dbe3ff",
+        m1="#4361ee", m2="#0ea5b7", m3="#059669", m4="#7c3aed",
+    ),
+    "dark": dict(
+        bg="#0b1020", card="#141a2e", border="#242c47", text="#e6eaf7", title="#ffffff",
+        muted="#9aa6c1", subtle="#69759a", accent="#6d8bff", accent_soft="rgba(109,139,255,0.14)", hover="rgba(109,139,255,0.08)",
+        input_bg="#0f1527", input_border="#2a3454", option_border="#2a3454", track="#232b45",
+        shadow="rgba(0,0,0,0.35)", focus="rgba(109,139,255,0.25)", btn="#4361ee", btn_hover="#5873f0",
+        btn_shadow="rgba(67,97,238,0.35)", eyebrow="#34d399", icon_bg="#4361ee",
+        ph_bg="rgba(244,63,94,0.12)", ph_border="rgba(244,63,94,0.35)", ph_text="#fb7185", ph_pill="rgba(244,63,94,0.18)",
+        lg_bg="rgba(16,185,129,0.12)", lg_border="rgba(16,185,129,0.35)", lg_text="#34d399", lg_pill="rgba(16,185,129,0.18)",
+        expl_bg="rgba(109,139,255,0.10)", loader_bg="rgba(109,139,255,0.12)", loader_border="rgba(109,139,255,0.3)",
+        m1="#6d8bff", m2="#22d3ee", m3="#34d399", m4="#a78bfa",
+    ),
+}
+if "dark" not in st.session_state:
+    st.session_state.dark = False
+T = THEMES["dark" if st.session_state.dark else "light"]
+ROOT_VARS = "".join(f"--{k.replace('_', '-')}:{v};" for k, v in T.items())
+st.markdown(f"<style>:root {{ {ROOT_VARS} }}</style>", unsafe_allow_html=True)
+
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
 html, body, .stApp { font-family: 'Outfit', sans-serif; }
-.stApp { background: #f5f7fb; }
+.stApp { background: var(--bg); color: var(--text); }
 #MainMenu, footer, header { visibility: hidden; }
-.block-container { max-width: 780px !important; padding-top: 2rem !important; padding-bottom: 2rem !important; }
+.block-container { max-width: 780px !important; padding-top: 1.5rem !important; padding-bottom: 2rem !important; }
+
+/* Theme toggle (top right) */
+.stApp .st-key-theme_toggle { display:flex; justify-content:flex-end; width:100% !important; margin-bottom:-0.25rem; }
+.stApp .st-key-theme_toggle [data-testid="stButton"] { width:auto !important; margin-left:auto; }
+.stApp .st-key-theme_toggle button { width:44px !important; height:44px; min-height:44px; padding:0 !important; border-radius:50% !important; background:var(--card) !important; border:1px solid var(--border) !important; box-shadow:none !important; }
+.stApp .st-key-theme_toggle button:hover { border-color:var(--accent) !important; background:var(--hover) !important; }
+.stApp .st-key-theme_toggle button p { font-size:18px !important; color:var(--text) !important; }
 
 /* Header card */
-.hero { display:flex; align-items:center; gap:16px; background:#fff; border:1px solid #e9ecf4; border-radius:20px; padding:1.25rem 1.5rem; margin-bottom:1rem; box-shadow:0 1px 3px rgba(15,23,42,0.05); }
-.hero-icon { width:56px; height:56px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:26px; background:#4361ee; border-radius:16px; }
-.hero-eyebrow { font-size:11px; font-weight:600; color:#059669; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:2px; }
-.hero h1 { font-size:22px !important; font-weight:700 !important; color:#0b1530 !important; line-height:1.3 !important; margin:0 0 4px !important; padding:0 !important; }
-.hero h1 span { color:#4361ee; }
-.hero p { font-size:13.5px; color:#64748b; margin:0; }
+.hero { display:flex; align-items:center; gap:16px; background:var(--card); border:1px solid var(--border); border-radius:20px; padding:1.25rem 1.5rem; margin-bottom:1rem; box-shadow:0 1px 3px var(--shadow); }
+.hero-icon { width:56px; height:56px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:26px; background:var(--icon-bg); border-radius:16px; }
+.hero-eyebrow { font-size:11px; font-weight:600; color:var(--eyebrow); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:2px; }
+.hero h1 { font-size:22px !important; font-weight:700 !important; color:var(--title) !important; line-height:1.3 !important; margin:0 0 4px !important; padding:0 !important; }
+.hero h1 .acc { color:var(--accent); }
+.hero p { font-size:13.5px; color:var(--muted); margin:0; }
 
 /* Input card */
-[data-testid="stVerticalBlockBorderWrapper"] { background:#fff; border:1px solid #e9ecf4 !important; border-radius:20px !important; box-shadow:0 1px 3px rgba(15,23,42,0.05); }
-.card-title { font-size:12px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:8px; }
-.section-label { font-size:12px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:0.08em; margin:16px 0 8px; }
+.stApp .st-key-input_card { background:var(--card) !important; border:1px solid var(--border) !important; border-radius:20px !important; box-shadow:0 1px 3px var(--shadow); padding:1rem 1.1rem !important; }
+.card-title { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:8px; }
+.section-label { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; margin:16px 0 8px; }
 
-[data-baseweb="input"], [data-baseweb="base-input"] { background:#fff !important; border-radius:12px !important; }
-.stTextInput > div > div > input { background:#fff !important; border:1px solid #dfe3ee !important; border-radius:12px !important; color:#0f172a !important; caret-color:#4361ee !important; font-family:'Courier New', monospace !important; font-size:14px !important; padding:12px 14px !important; }
-.stTextInput > div > div > input:focus { border-color:#4361ee !important; box-shadow:0 0 0 3px rgba(67,97,238,0.15) !important; }
-.stTextInput > div > div > input::placeholder { color:#94a3b8 !important; }
-.stTextInput [data-testid="InputInstructions"] { color:#94a3b8 !important; }
+[data-testid="stTextInputRootElement"], [data-baseweb="input"] { background:var(--input-bg) !important; border:1px solid var(--input-border) !important; border-radius:12px !important; outline:none !important; }
+[data-baseweb="base-input"] { background:var(--input-bg) !important; border:none !important; }
+.stTextInput > div > div > input { background:var(--input-bg) !important; border:none !important; box-shadow:none !important; border-radius:12px !important; color:var(--text) !important; caret-color:var(--accent) !important; font-family:'Courier New', monospace !important; font-size:14px !important; padding:12px 14px !important; }
+[data-testid="stTextInputRootElement"]:focus-within, [data-baseweb="input"]:focus-within { border-color:var(--accent) !important; box-shadow:0 0 0 3px var(--focus) !important; }
+.stTextInput > div > div > input::placeholder { color:var(--subtle) !important; }
+.stTextInput [data-testid="InputInstructions"] { color:var(--subtle) !important; }
 
-[data-testid="stRadio"] div[role="radiogroup"] { gap:8px; }
-[data-testid="stRadio"] div[role="radiogroup"] > label { background:#fff; border:1px solid #e3e7f1; border-radius:12px; padding:10px 14px; width:100%; transition:all 0.15s; }
-[data-testid="stRadio"] div[role="radiogroup"] > label:hover { border-color:#4361ee; background:#f5f7ff; }
-[data-testid="stRadio"] div[role="radiogroup"] > label:has(input:checked) { border:2px solid #4361ee; background:#eef2ff; padding:9px 13px; }
-[data-testid="stRadio"] label p { color:#0f172a !important; font-size:14px !important; font-weight:500 !important; }
+[data-testid="stElementContainer"]:has([data-testid="stRadio"]), [data-testid="stRadio"] { width:100% !important; }
+[data-testid="stRadioGroup"] { gap:8px; width:100% !important; }
+[data-testid="stRadioGroup"] > div { width:100%; }
+[data-testid="stRadioOption"] { background:var(--card); border:1px solid var(--option-border); border-radius:12px; padding:10px 14px; width:100%; transition:all 0.15s; }
+[data-testid="stRadioOption"]:hover { border-color:var(--accent); background:var(--hover); }
+[data-testid="stRadioOption"][data-selected="true"] { border:2px solid var(--accent); background:var(--accent-soft); padding:9px 13px; }
+[data-testid="stRadioOption"] p { color:var(--text) !important; font-size:14px !important; font-weight:500 !important; }
 
-.stButton > button { width:100%; background:#4361ee !important; border:none !important; border-radius:12px !important; font-weight:600 !important; font-size:15px !important; padding:12px !important; box-shadow:0 4px 12px rgba(67,97,238,0.25); }
-.stButton > button:hover { background:#3a56d4 !important; }
+.stButton > button { width:100%; background:var(--btn) !important; border:none !important; border-radius:12px !important; font-weight:600 !important; font-size:15px !important; padding:12px !important; box-shadow:0 4px 12px var(--btn-shadow); }
+.stButton > button:hover { background:var(--btn-hover) !important; }
 .stButton > button, .stButton > button p { color:#fff !important; }
 
 /* Loader */
-.loader-wrap { display:flex; align-items:center; gap:16px; background:#eef2ff; border:1px solid #dbe3ff; border-radius:16px; padding:1.1rem 1.4rem; margin-top:1rem; }
-.loader-ring { width:28px; height:28px; border:3px solid #dbe3ff; border-top-color:#4361ee; border-radius:50%; animation:spin 0.8s linear infinite; flex-shrink:0; }
-.loader-text { font-size:14px; font-weight:600; color:#0f172a; }
-.loader-sub { font-size:12px; color:#64748b; margin-top:2px; }
+.loader-wrap { display:flex; align-items:center; gap:16px; background:var(--loader-bg); border:1px solid var(--loader-border); border-radius:16px; padding:1.1rem 1.4rem; margin-top:1rem; }
+.loader-ring { width:28px; height:28px; border:3px solid var(--loader-border); border-top-color:var(--accent); border-radius:50%; animation:spin 0.8s linear infinite; flex-shrink:0; }
+.loader-text { font-size:14px; font-weight:600; color:var(--text); }
+.loader-sub { font-size:12px; color:var(--muted); margin-top:2px; }
 @keyframes spin { to { transform:rotate(360deg); } }
 
-.footer { text-align:center; padding:2rem 0 1rem; font-size:12px; color:#94a3b8; line-height:1.6; }
+.footer { text-align:center; padding:2rem 0 1rem; font-size:12px; color:var(--subtle); line-height:1.6; }
 @media (max-width: 640px) {
   .hero { padding:1rem; }
   .hero h1 { font-size:18px !important; }
@@ -360,41 +401,41 @@ def llm_ensemble_predict(url, api_key):
 RESULT_CSS = """
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
 * { box-sizing:border-box; margin:0; padding:0; }
-body { font-family:'Outfit', sans-serif; background:transparent; color:#0f172a; }
+body { font-family:'Outfit', sans-serif; background:transparent; color:var(--text); }
 .card { border-radius:20px; padding:1.4rem; }
 .title { font-size:21px; font-weight:700; margin-bottom:4px; }
-.sub { font-size:12.5px; color:#64748b; margin-bottom:16px; line-height:1.5; }
+.sub { font-size:12.5px; color:var(--muted); margin-bottom:16px; line-height:1.5; }
 .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px; }
-.m { background:#fff; border:1px solid #e9ecf4; border-radius:14px; padding:12px 10px; text-align:center; box-shadow:0 1px 2px rgba(15,23,42,0.04); }
+.m { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px 10px; text-align:center; box-shadow:0 1px 2px var(--shadow); }
 .mv { font-size:20px; font-weight:700; }
-.ml { font-size:10px; font-weight:600; color:#64748b; text-transform:uppercase; letter-spacing:0.06em; margin-top:2px; }
-.bar { height:5px; background:#eef1f8; border-radius:99px; margin:8px 0 6px; overflow:hidden; }
+.ml { font-size:10px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; margin-top:2px; }
+.bar { height:5px; background:var(--track); border-radius:99px; margin:8px 0 6px; overflow:hidden; }
 .bar span { display:block; height:100%; border-radius:99px; }
-.md { font-size:9.5px; color:#94a3b8; line-height:1.35; }
-.box { background:#fff; border:1px solid #e9ecf4; border-radius:14px; padding:14px 16px; margin-bottom:12px; }
+.md { font-size:9.5px; color:var(--subtle); line-height:1.35; }
+.box { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px 16px; margin-bottom:12px; }
 .box:last-child { margin-bottom:0; }
-.box h4 { font-size:11px; font-weight:600; color:#4361ee; text-transform:uppercase; letter-spacing:0.07em; margin-bottom:8px; }
-.row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid #eef1f8; font-size:13px; }
+.box h4 { font-size:11px; font-weight:600; color:var(--accent); text-transform:uppercase; letter-spacing:0.07em; margin-bottom:8px; }
+.row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--track); font-size:13px; }
 .row:last-of-type { border-bottom:none; }
-.name { font-weight:600; color:#0f172a; }
+.name { font-weight:600; color:var(--text); }
 .r { display:flex; align-items:center; gap:10px; }
 .pill { font-size:11px; font-weight:600; padding:3px 10px; border-radius:99px; white-space:nowrap; }
-.pill.ph { background:#ffe4e6; color:#e11d48; }
-.pill.lg { background:#d1fae5; color:#059669; }
-.conf { font-size:12px; color:#64748b; white-space:nowrap; }
-.expl { margin-top:10px; padding:10px 12px; background:#f5f7ff; border-radius:10px; font-size:12px; color:#475569; line-height:1.6; }
-.expl b { color:#4361ee; }
-.ref { font-size:12px; color:#64748b; margin:5px 0; line-height:1.5; }
-.ref a { color:#4361ee; text-decoration:none; font-weight:500; }
+.pill.ph { background:var(--ph-pill); color:var(--ph-text); }
+.pill.lg { background:var(--lg-pill); color:var(--lg-text); }
+.conf { font-size:12px; color:var(--muted); white-space:nowrap; }
+.expl { margin-top:10px; padding:10px 12px; background:var(--expl-bg); border-radius:10px; font-size:12px; color:var(--muted); line-height:1.6; }
+.expl b { color:var(--accent); }
+.ref { font-size:12px; color:var(--muted); margin:5px 0; line-height:1.5; }
+.ref a { color:var(--accent); text-decoration:none; font-weight:500; }
 .ref a:hover { text-decoration:underline; }
 @media (max-width:560px) { .grid { grid-template-columns:repeat(2,1fr); } .row { flex-wrap:wrap; } }
 """
 
 def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_html, ref_html, height=480):
     if is_phishing:
-        bg, border, tcolor = "#fff1f2", "#fecdd3", "#e11d48"
+        bg, border, tcolor = T["ph_bg"], T["ph_border"], T["ph_text"]
     else:
-        bg, border, tcolor = "#ecfdf5", "#a7f3d0", "#059669"
+        bg, border, tcolor = T["lg_bg"], T["lg_border"], T["lg_text"]
 
     def metric(value, name, desc, color):
         return (
@@ -405,20 +446,20 @@ def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_h
         )
 
     metrics = (
-        metric(strategy['acc'],  "Accuracy",  "Overall correct predictions on 1,000 held-out URLs", "#4361ee")
-        + metric(strategy['prec'], "Precision", "Of URLs flagged phishing, how many were truly phishing", "#0ea5b7")
-        + metric(strategy['rec'],  "Recall",    "Of all actual phishing URLs, how many were correctly detected", "#059669")
-        + metric(strategy['f1'],   "F1-Score",  "Harmonic mean of Precision and Recall", "#7c3aed")
+        metric(strategy['acc'],  "Accuracy",  "Overall correct predictions on 1,000 held-out URLs", T["m1"])
+        + metric(strategy['prec'], "Precision", "Of URLs flagged phishing, how many were truly phishing", T["m2"])
+        + metric(strategy['rec'],  "Recall",    "Of all actual phishing URLs, how many were correctly detected", T["m3"])
+        + metric(strategy['f1'],   "F1-Score",  "Harmonic mean of Precision and Recall", T["m4"])
     )
 
     components.html(f"""
-    <style>{RESULT_CSS}</style>
+    <style>{RESULT_CSS} :root {{ {ROOT_VARS} }}</style>
     <div class="card" style="background:{bg}; border:1px solid {border};">
         <div class="title" style="color:{tcolor};">{label}</div>
         <div class="sub">{sub_text}</div>
         <div class="grid">{metrics}</div>
         <div class="box"><h4>{detail_title}</h4>{detail_html}</div>
-        <div class="box"><h4 style="color:#64748b;">📚 References</h4>{ref_html}</div>
+        <div class="box"><h4 style="color:var(--muted);">📚 References</h4>{ref_html}</div>
     </div>
     <script>
       function fit() {{ try {{ window.frameElement.style.height = (document.body.scrollHeight + 4) + 'px'; }} catch (e) {{}} }}
@@ -445,18 +486,23 @@ def loading(text, sub="Please wait..."):
         ph.empty()
 
 # ── Hero ──────────────────────────────────────────────────────────
+def _toggle_theme():
+    st.session_state.dark = not st.session_state.dark
+
+st.button("☀️" if st.session_state.dark else "🌙", key="theme_toggle", on_click=_toggle_theme)
+
 st.markdown("""
 <div class="hero">
     <div class="hero-icon">🛡️</div>
     <div>
         <div class="hero-eyebrow">Research Demo · Binus University</div>
-        <h1>Phishing URL Detection Using <span>LLM Ensemble</span> and Tree-Based Ensemble</h1>
+        <h1>Phishing URL Detection Using <span class="acc">LLM Ensemble</span> and Tree-Based Ensemble</h1>
         <p>Enter a URL and select a detection strategy to classify it as phishing or legitimate.</p>
     </div>
 </div>
 """, unsafe_allow_html=True)
 
-with st.container(border=True):
+with st.container(border=True, key="input_card"):
     # ── URL Input ─────────────────────────────────────────────────────
     st.markdown('<div class="card-title">🔗 Target URL</div>', unsafe_allow_html=True)
     url_input = st.text_input("url", placeholder="https://example.com", label_visibility="collapsed")
