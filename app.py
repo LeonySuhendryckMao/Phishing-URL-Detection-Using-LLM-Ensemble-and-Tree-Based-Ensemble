@@ -1,5 +1,6 @@
 import streamlit as st
 import streamlit.components.v1 as components
+import plotly.graph_objects as go
 import numpy as np
 import pandas as pd
 import joblib
@@ -501,12 +502,8 @@ def loading(text, sub="Please wait..."):
 
 # ── Data for Performance & Graphs tabs (paper results, 1,000 held-out URLs) ──
 PERF_ROWS = [
-    ("LLM Ensemble", [
-        ("Model-Based Ensemble", "LLaMA 3.3 70B · GPT-OSS 120B · Qwen 3.6-27B", 86.00, 93.10, 77.80, 84.70),
-        ("Prompt-Based · LLaMA 3.3 70B", "zero / one / two-shot", 86.70, 94.90, 77.60, 85.40),
-        ("Prompt-Based · GPT-OSS 120B", "zero / one / two-shot", 81.60, 96.70, 65.40, 78.00),
-        ("Prompt-Based · Qwen 3.6-27B", "zero / one / two-shot", 73.50, 99.20, 47.40, 64.10),
-        ("Hybrid-Based Ensemble", "3 models × 3 prompts", 74.50, 99.20, 49.40, 65.90),
+    ("LLM Ensemble — best strategy", [
+        ("Prompt-Based · LLaMA 3.3 70B", "zero / one / two-shot · best-performing LLM strategy", 86.70, 94.90, 77.60, 85.40),
     ]),
     ("Tree-Based Ensemble", [
         ("Random Forest", "", 98.60, 98.80, 98.40, 98.60),
@@ -566,7 +563,7 @@ table.perf td.best { font-weight:700; color:var(--accent); }
 @media (max-width:560px) { .glossary, .cmgrid { grid-template-columns:1fr; } }
 """
 
-def render_panel(body_html, height=700):
+def render_panel(body_html, height=500):
     components.html(f"""
     <style>{RESULT_CSS} {PANEL_CSS} :root {{ {ROOT_VARS} }}</style>
     <div class="panel">{body_html}</div>
@@ -577,6 +574,7 @@ def render_panel(body_html, height=700):
       setTimeout(fit, 60);
       setTimeout(fit, 250);
       setTimeout(fit, 700);
+      setTimeout(fit, 1500);
     </script>
     """, height=max(height, 300), scrolling=False)
 
@@ -585,11 +583,12 @@ def perf_table_html():
     for grp, rows in PERF_ROWS:
         h += f'<tr class="grp"><td colspan="5">{grp}</td></tr>'
         best = [max(r[i] for r in rows) for i in (2, 3, 4, 5)]
+        show_best = len(rows) > 1
         for r in rows:
             sd = f'<span class="sd">{r[1]}</span>' if r[1] else ''
             h += f'<tr><td><span class="sn">{r[0]}</span>{sd}</td>'
             for k, i in enumerate((2, 3, 4, 5)):
-                cls = ' class="best"' if r[i] == best[k] else ''
+                cls = ' class="best"' if show_best and r[i] == best[k] else ''
                 h += f'<td{cls}>{r[i]:.2f}%</td>'
             h += '</tr>'
     return h + '</tbody></table>'
@@ -662,19 +661,34 @@ with tab_perf:
         '<div class="g"><b>F1-Score</b>Balance between precision and recall (harmonic mean).</div></div></div>'
         '<div class="box"><h4>💡 Key takeaways</h4>'
         '<div class="g">• The tree-based ensemble scores highest, but the paper notes that its near-perfect results may come from data leakage or highly discriminative features in PhiUSIIL, so external validation is still needed.</div>'
-        '<div class="g" style="margin-top:6px;">• All LLM ensembles are conservative: precision is much higher than recall, so many phishing URLs are missed. In return, LLMs explain each prediction in natural language.</div></div>',
-        height=900)
+        '<div class="g" style="margin-top:6px;">• The best LLM strategy is conservative: precision (94.90%) is much higher than recall (77.60%), so some phishing URLs are missed. In return, it explains each prediction in natural language.</div></div>',
+        height=620)
 
 # ── Tab: Graphs ───────────────────────────────────────────────────
 with tab_graph:
+    st.markdown('<div class="section-label">📈 Metric comparison across strategies</div>', unsafe_allow_html=True)
+    st.caption("Accuracy, precision, recall and F1-score of each strategy on the 1,000 held-out URLs.")
+
+    names = [r[0] for r in GRAPH_ROWS]
+    fig = go.Figure()
+    for i, (metric, color) in enumerate(zip(["Accuracy", "Precision", "Recall", "F1-Score"], [T["m1"], T["m2"], T["m3"], T["m4"]])):
+        fig.add_trace(go.Bar(name=metric, x=names, y=[r[i + 1] for r in GRAPH_ROWS], marker_color=color))
+    fig.update_layout(
+        template="plotly_dark" if st.session_state.dark else "plotly_white",
+        barmode="group",
+        yaxis=dict(title="Score (%)", range=[0, 100], gridcolor=T["track"], tickfont=dict(color=T["text"]), title_font=dict(color=T["text"])),
+        xaxis=dict(tickangle=-15, tickfont=dict(color=T["text"])),
+        plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)",
+        font=dict(color=T["text"], family="Outfit, sans-serif"),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, font=dict(color=T["text"])),
+        margin=dict(t=10, l=10, r=10, b=10), height=420,
+    )
+    st.plotly_chart(fig, width="stretch")
     render_panel(
-        '<div class="box"><h4>📈 Metric comparison</h4>'
-        '<div class="sec-sub">Accuracy, precision, recall and F1-score of each strategy on the 1,000 held-out URLs.</div>'
-        + bars_html() + '</div>'
         '<div class="box"><h4>🧮 Confusion matrices</h4>'
         '<div class="sec-sub">Positive class = phishing. Rows are the actual class, columns the predicted class. Out of 500 phishing URLs, LLaMA 3.3 70B missed 112 (22.4%) while the tree-based ensemble missed 7 (1.4%).</div>'
         + cm_html() + '</div>',
-        height=1100)
+        height=420)
 
 # ── Tab: Scanner ──────────────────────────────────────────────────
 with tab_scan:
