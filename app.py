@@ -196,8 +196,8 @@ LOG_COLS = [
 PAPER_URL   = "https://ieeexplore.ieee.org"
 DATASET_URL = "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset"
 
-LLM_API_URL   = "https://openrouter.ai/api/v1/chat/completions"
-LLAMA_MODEL   = "meta-llama/llama-3.3-70b-instruct"  # OpenRouter model id
+LLM_API_URL = "https://openrouter.ai/api/v1/chat/completions"
+LLAMA_MODEL   = "openai/gpt-oss-20b"  #
 
 PROMPTS = {
     "zero_shot": """You are an assistant that MUST reply in strict JSON (no extra text).
@@ -935,7 +935,7 @@ with tab_scan:
                 # LLM Strategy
                 api_key = None
                 try:
-                    api_key = st.secrets["OPENROUTER_API_KEY"]
+                    api_key = st.secrets["GROQ_API_KEY"]
                 except Exception:
                     pass
 
