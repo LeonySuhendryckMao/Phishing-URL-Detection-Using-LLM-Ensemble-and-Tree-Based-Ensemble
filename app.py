@@ -721,7 +721,7 @@ with tab_scan:
                         winning     = result["winning_model"]
                         per_model   = result["per_model"]
 
-                        label    = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
+                        label    = "🚨 This URL appears to be unsafe" if is_phishing else "✅ Legitimate URL"
                         sub_text = f"{strategy['desc']} &nbsp;·&nbsp; Winning model: {winning} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
 
                         per_model_html = ""
@@ -732,9 +732,6 @@ with tab_scan:
                         render_result(label, is_phishing, strategy, sub_text,
                                       "📊 Per-Model Prediction", per_model_html, ref_html, height=760)
 
-                        if not fetch_info["ok"]:
-                            st.warning("The page content could not be fetched, so content-based features were set to 0. "
-                                       "This prediction relies on the URL structure only and may be unreliable.")
                         visit_option(url, is_phishing)
                     except Exception as e:
                         st.error(f"Model error: {e}")
@@ -769,7 +766,7 @@ with tab_scan:
                             explanation    = result["explanation"]
                             per_prompt     = result["per_prompt"]
 
-                            label    = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
+                            label    = "🚨 This URL appears to be unsafe" if is_phishing else "✅ Legitimate URL"
                             sub_text = f"{strategy['desc']} &nbsp;·&nbsp; Winning prompt: {winning_prompt} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
 
                             prompt_labels = {
