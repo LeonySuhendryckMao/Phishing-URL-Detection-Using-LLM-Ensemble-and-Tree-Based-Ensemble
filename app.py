@@ -32,7 +32,7 @@ THEMES = {
         ph_bg="#fff1f2", ph_border="#fecdd3", ph_text="#e11d48", ph_pill="#ffe4e6",
         lg_bg="#ecfdf5", lg_border="#a7f3d0", lg_text="#059669", lg_pill="#d1fae5",
         expl_bg="#f5f7ff", loader_bg="#eef2ff", loader_border="#dbe3ff",
-        m1="#4361ee", m2="#0ea5b7", m3="#059669", m4="#7c3aed",
+        m1="#4361ee", m2="#0ea5b7", m3="#059669", m4="#7c3aed", tab_inactive="#475569",
     ),
     "dark": dict(
         bg="#0b1020", card="#141a2e", border="#242c47", text="#e6eaf7", title="#ffffff",
@@ -43,7 +43,7 @@ THEMES = {
         ph_bg="rgba(244,63,94,0.12)", ph_border="rgba(244,63,94,0.35)", ph_text="#fb7185", ph_pill="rgba(244,63,94,0.18)",
         lg_bg="rgba(16,185,129,0.12)", lg_border="rgba(16,185,129,0.35)", lg_text="#34d399", lg_pill="rgba(16,185,129,0.18)",
         expl_bg="rgba(109,139,255,0.10)", loader_bg="rgba(109,139,255,0.12)", loader_border="rgba(109,139,255,0.3)",
-        m1="#6d8bff", m2="#22d3ee", m3="#34d399", m4="#a78bfa",
+        m1="#6d8bff", m2="#22d3ee", m3="#34d399", m4="#a78bfa", tab_inactive="#b9c2de",
     ),
 }
 if "dark" not in st.session_state:
@@ -104,6 +104,20 @@ html, body, .stApp { font-family: 'Outfit', sans-serif; }
 .loader-text { font-size:14px; font-weight:600; color:var(--text); }
 .loader-sub { font-size:12px; color:var(--muted); margin-top:2px; }
 @keyframes spin { to { transform:rotate(360deg); } }
+
+/* Tabs (nav style) */
+.stApp [data-baseweb="tab-list"], .stApp [role="tablist"] { gap:6px; justify-content:center; }
+.stApp button[role="tab"] { background:transparent !important; padding:10px 18px; }
+.stApp button[role="tab"] p { color:var(--tab-inactive) !important; font-weight:600 !important; font-size:14px !important; }
+.stApp button[role="tab"][aria-selected="true"] p { color:var(--accent) !important; }
+.stApp [data-baseweb="tab-highlight"] { background-color:var(--accent) !important; }
+.stApp [data-baseweb="tab-border"] { background-color:var(--border) !important; }
+
+/* Visit-site button (shown only for safe results) */
+.stApp [data-testid^="stBaseLinkButton"] { background:var(--lg-pill) !important; border:1px solid var(--lg-border) !important; border-radius:12px !important; padding:0.6rem 1rem !important; text-decoration:none !important; }
+.stApp [data-testid^="stBaseLinkButton"], .stApp [data-testid^="stBaseLinkButton"] p { color:var(--lg-text) !important; font-weight:600 !important; }
+.visit-note { font-size:12px; color:var(--subtle); text-align:center; margin-top:6px; line-height:1.5; }
+.visit-note.danger { color:var(--ph-text); }
 
 .footer { text-align:center; padding:2rem 0 1rem; font-size:12px; color:var(--subtle); line-height:1.6; }
 @media (max-width: 640px) {
@@ -467,7 +481,7 @@ def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_h
       setTimeout(fit, 300);
       setTimeout(fit, 1200);
     </script>
-    """, height=height, scrolling=False)
+    """, height=max(height, 300), scrolling=False)
 
 from contextlib import contextmanager
 
@@ -484,6 +498,131 @@ def loading(text, sub="Please wait..."):
     finally:
         ph.empty()
 
+# ── Data for Performance & Graphs tabs (paper results, 1,000 held-out URLs) ──
+PERF_ROWS = [
+    ("LLM Ensemble", [
+        ("Model-Based Ensemble", "LLaMA 3.3 70B · GPT-OSS 120B · Qwen 3.6-27B", 86.00, 93.10, 77.80, 84.70),
+        ("Prompt-Based · LLaMA 3.3 70B", "zero / one / two-shot", 86.70, 94.90, 77.60, 85.40),
+        ("Prompt-Based · GPT-OSS 120B", "zero / one / two-shot", 81.60, 96.70, 65.40, 78.00),
+        ("Prompt-Based · Qwen 3.6-27B", "zero / one / two-shot", 73.50, 99.20, 47.40, 64.10),
+        ("Hybrid-Based Ensemble", "3 models × 3 prompts", 74.50, 99.20, 49.40, 65.90),
+    ]),
+    ("Tree-Based Ensemble", [
+        ("Random Forest", "", 98.60, 98.80, 98.40, 98.60),
+        ("Decision Tree", "", 97.90, 97.05, 98.80, 97.92),
+        ("XGBoost", "", 99.10, 99.40, 98.80, 99.10),
+        ("Ensemble (Max-Confidence)", "RF + DT + XGBoost", 98.90, 99.20, 98.60, 98.90),
+    ]),
+]
+GRAPH_ROWS = [
+    ("Model-Based Ensemble", 86.00, 93.10, 77.80, 84.70),
+    ("Prompt-Based · LLaMA 3.3 70B", 86.70, 94.90, 77.60, 85.40),
+    ("Prompt-Based · GPT-OSS 120B", 81.60, 96.70, 65.40, 78.00),
+    ("Prompt-Based · Qwen 3.6-27B", 73.50, 99.20, 47.40, 64.10),
+    ("Hybrid-Based Ensemble", 74.50, 99.20, 49.40, 65.90),
+    ("Tree-Based Ensemble", 98.90, 99.20, 98.60, 98.90),
+]
+CM_DATA = [
+    ("Prompt-Based · LLaMA 3.3 70B", dict(tp=388, fn=112, fp=21, tn=479)),
+    ("Tree-Based Ensemble", dict(tp=493, fn=7, fp=4, tn=496)),
+]
+
+PANEL_CSS = """
+.panel { display:flex; flex-direction:column; gap:12px; }
+.panel .box { margin-bottom:0; }
+.sec-sub { font-size:12px; color:var(--muted); margin-bottom:10px; line-height:1.5; }
+table.perf { width:100%; border-collapse:collapse; font-size:13px; }
+table.perf th { text-align:right; font-size:10.5px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; padding:8px; border-bottom:1px solid var(--border); }
+table.perf th:first-child { text-align:left; }
+table.perf td { padding:9px 8px; border-bottom:1px solid var(--track); text-align:right; font-variant-numeric:tabular-nums; color:var(--text); }
+table.perf td:first-child { text-align:left; }
+table.perf tr:last-child td { border-bottom:none; }
+table.perf tr.grp td { background:var(--accent-soft); color:var(--accent); font-size:11px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; text-align:left; }
+.sn { font-weight:600; }
+.sd { display:block; font-size:11px; color:var(--subtle); font-weight:400; margin-top:1px; }
+table.perf td.best { font-weight:700; color:var(--accent); }
+.glossary { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+.g { font-size:12px; color:var(--muted); line-height:1.55; }
+.g b { display:block; color:var(--text); font-size:13px; margin-bottom:2px; }
+.legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--muted); margin-bottom:6px; }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; }
+.brow { padding:10px 0; border-bottom:1px solid var(--track); }
+.brow:last-child { border-bottom:none; }
+.blabel { font-size:13px; font-weight:600; color:var(--text); margin-bottom:6px; }
+.bl { display:flex; align-items:center; gap:8px; margin:3px 0; }
+.bl .track { flex:1; height:8px; background:var(--track); border-radius:99px; overflow:hidden; }
+.bl .track span { display:block; height:100%; border-radius:99px; }
+.bl .val { width:48px; text-align:right; font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.cmgrid { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; }
+.cm h5 { font-size:13px; font-weight:600; color:var(--text); margin-bottom:8px; }
+.cmt { display:grid; grid-template-columns:auto 1fr 1fr; gap:6px; align-items:stretch; }
+.cmh { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; text-align:center; align-self:center; line-height:1.3; }
+.cmc { border-radius:10px; padding:14px 6px; text-align:center; }
+.cmc b { display:block; font-size:20px; }
+.cmc span { font-size:10px; letter-spacing:0.05em; }
+.cmc.ok { background:var(--lg-pill); color:var(--lg-text); }
+.cmc.bad { background:var(--ph-pill); color:var(--ph-text); }
+@media (max-width:560px) { .glossary, .cmgrid { grid-template-columns:1fr; } }
+"""
+
+def render_panel(body_html, height=700):
+    components.html(f"""
+    <style>{RESULT_CSS} {PANEL_CSS} :root {{ {ROOT_VARS} }}</style>
+    <div class="panel">{body_html}</div>
+    <script>
+      function fit() {{ try {{ window.frameElement.style.height = (document.body.scrollHeight + 4) + 'px'; }} catch (e) {{}} }}
+      window.addEventListener('load', fit);
+      window.addEventListener('resize', fit);
+      setTimeout(fit, 300);
+      setTimeout(fit, 1200);
+    </script>
+    """, height=max(height, 300), scrolling=False)
+
+def perf_table_html():
+    h = '<table class="perf"><thead><tr><th>Strategy</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1-Score</th></tr></thead><tbody>'
+    for grp, rows in PERF_ROWS:
+        h += f'<tr class="grp"><td colspan="5">{grp}</td></tr>'
+        best = [max(r[i] for r in rows) for i in (2, 3, 4, 5)]
+        for r in rows:
+            sd = f'<span class="sd">{r[1]}</span>' if r[1] else ''
+            h += f'<tr><td><span class="sn">{r[0]}</span>{sd}</td>'
+            for k, i in enumerate((2, 3, 4, 5)):
+                cls = ' class="best"' if r[i] == best[k] else ''
+                h += f'<td{cls}>{r[i]:.2f}%</td>'
+            h += '</tr>'
+    return h + '</tbody></table>'
+
+def bars_html():
+    colors = [T["m1"], T["m2"], T["m3"], T["m4"]]
+    names = ["Accuracy", "Precision", "Recall", "F1-Score"]
+    out = '<div class="legend">' + ''.join(f'<span><i style="background:{c}"></i>{n}</span>' for c, n in zip(colors, names)) + '</div>'
+    for r in GRAPH_ROWS:
+        out += f'<div class="brow"><div class="blabel">{r[0]}</div>'
+        for c, v in zip(colors, r[1:]):
+            out += f'<div class="bl"><div class="track"><span style="width:{v}%; background:{c};"></span></div><div class="val">{v:.1f}%</div></div>'
+        out += '</div>'
+    return out
+
+def cm_html():
+    def cell(label, v, ok):
+        op = (0.55 + 0.45 * v / 500) if ok else (0.35 + 0.65 * min(1, v / 120))
+        return f'<div class="cmc {"ok" if ok else "bad"}" style="opacity:{op:.2f};"><b>{v}</b><span>{label}</span></div>'
+    out = '<div class="cmgrid">'
+    for title, d in CM_DATA:
+        out += (f'<div class="cm"><h5>{title}</h5><div class="cmt">'
+                '<div></div><div class="cmh">Predicted<br>Phishing</div><div class="cmh">Predicted<br>Legit</div>'
+                '<div class="cmh">Actual<br>Phishing</div>' + cell("TP", d["tp"], True) + cell("FN", d["fn"], False)
+                + '<div class="cmh">Actual<br>Legit</div>' + cell("FP", d["fp"], False) + cell("TN", d["tn"], True)
+                + '</div></div>')
+    return out + '</div>'
+
+def visit_option(url, is_phishing):
+    if is_phishing:
+        st.markdown('<div class="visit-note danger">⚠️ This site was flagged as phishing, so the visit option is not offered.</div>', unsafe_allow_html=True)
+        return
+    st.link_button("🌐 Visit this site", url, use_container_width=True)
+    st.markdown('<div class="visit-note">Opens in a new tab. No detector is 100% accurate — stay careful when entering personal data.</div>', unsafe_allow_html=True)
+
 # ── Hero ──────────────────────────────────────────────────────────
 def _toggle_theme():
     st.session_state.dark = not st.session_state.dark
@@ -498,111 +637,154 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-with st.container(border=True, key="input_card"):
-    # ── URL Input ─────────────────────────────────────────────────────
-    st.markdown('<div class="card-title">🔗 Target URL</div>', unsafe_allow_html=True)
-    url_input = st.text_input("url", placeholder="https://example.com", label_visibility="collapsed")
+tab_scan, tab_perf, tab_graph = st.tabs(["🔍 Scanner", "📊 Performance", "📈 Graphs"])
 
-    # ── Strategy Selection ────────────────────────────────────────────
-    st.markdown('<div class="section-label">Detection Strategy</div>', unsafe_allow_html=True)
-    strategy_name = st.radio(
-        "strategy",
-        options=list(STRATEGY_META.keys()),
-        label_visibility="collapsed"
-    )
-    strategy = STRATEGY_META[strategy_name]
-
-    # ── Predict Button ────────────────────────────────────────────────
-    st.markdown("<br>", unsafe_allow_html=True)
-    predict = st.button("🔍 Detect URL", use_container_width=True)
-
-# ── References HTML ───────────────────────────────────────────────
-ref_html = f"""
-<div class="ref">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
-<div class="ref">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
-"""
-
-# ── Result ────────────────────────────────────────────────────────
-if predict:
-    if not url_input.strip():
-        st.error("Please enter a URL.")
-    else:
-        url = url_input.strip()
-        if not url.startswith(('http://', 'https://')):
-            url = 'https://' + url
-
-        if strategy["type"] == "ml":
-            with loading("Analyzing URL with Tree-Based Ensemble..."):
-                try:
-                    models   = load_models()
-                    df_feat, fetch_info = extract_features(url)
-                    result   = ml_ensemble_predict(df_feat, models)
-
-                    is_phishing = result["is_phishing"]
-                    confidence  = result["confidence"]
-                    winning     = result["winning_model"]
-                    per_model   = result["per_model"]
-
-                    label    = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                    sub_text = f"{strategy['desc']} &nbsp;·&nbsp; Winning model: {winning} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
-
-                    per_model_html = ""
-                    for m, v in per_model.items():
-                        pill = '<span class="pill ph">🚨 Phishing</span>' if v['pred'] == 0 else '<span class="pill lg">✅ Legit</span>'
-                        per_model_html += f"""<div class="row"><span class="name">{m}</span><span class="r">{pill}<span class="conf">Confidence: {v['conf']:.2%}</span></span></div>"""
-
-                    render_result(label, is_phishing, strategy, sub_text,
-                                  "📊 Per-Model Prediction", per_model_html, ref_html, height=760)
-
-                    if not fetch_info["ok"]:
-                        st.warning("The page content could not be fetched, so content-based features were set to 0. "
-                                   "This prediction relies on the URL structure only and may be unreliable.")
-                except Exception as e:
-                    st.error(f"Model error: {e}")
-
-        else:
-            # LLM Strategy
-            try:
-                api_key = st.secrets["OPENROUTER_API_KEY"]
-            except:
-                st.error("OPENROUTER_API_KEY not found in Streamlit Secrets. Please add it in Settings → Secrets.")
-                st.stop()
-
-            with loading("Analyzing URL with LLaMA 3.3 70B (zero/one/two-shot)... This may take ~15 seconds."):
-                result = llm_ensemble_predict(url, api_key)
-
-                if not result:
-                    st.error("LLM prediction failed. Please try again.")
-                else:
-                    is_phishing    = result["is_phishing"]
-                    confidence     = result["confidence"]
-                    winning_prompt = result["winning_prompt"]
-                    explanation    = result["explanation"]
-                    per_prompt     = result["per_prompt"]
-
-                    label    = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
-                    sub_text = f"{strategy['desc']} &nbsp;·&nbsp; Winning prompt: {winning_prompt} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
-
-                    prompt_labels = {
-                        "zero_shot": "Zero-Shot",
-                        "one_shot":  "One-Shot",
-                        "two_shot":  "Two-Shot"
-                    }
-
-                    per_prompt_html = ""
-                    for ptype, v in per_prompt.items():
-                        pill = '<span class="pill ph">🚨 Phishing</span>' if v['prediction'] == "phishing" else '<span class="pill lg">✅ Legit</span>'
-                        per_prompt_html += f"""<div class="row"><span class="name">{prompt_labels.get(ptype, ptype)}</span><span class="r">{pill}<span class="conf">Confidence: {v['confidence']:.2%}</span></span></div>"""
-
-                    per_prompt_html += f"""<div class="expl"><b>💡 Explanation (best prompt):</b><br>{esc(str(explanation))}</div>"""
-
-                    render_result(label, is_phishing, strategy, sub_text,
-                                  "📊 Per-Prompt Prediction", per_prompt_html, ref_html, height=860)
-
-# ── Footer ────────────────────────────────────────────────────────
+# ── Footer (placed right after the tabs so it always renders) ─────
 st.markdown("""
 <div class="footer">
     Phishing URL Detection · Binus University · 2026<br>
     Leony Suhendryck Mao · Fernando Luis Gerrard · Samuel Aditya Jimmy Saputra · Ventje Jeremias Lewi Engel
 </div>
 """, unsafe_allow_html=True)
+
+# ── Tab: Performance ──────────────────────────────────────────────
+with tab_perf:
+    render_panel(
+        '<div class="box"><h4>📊 Results on the held-out set</h4>'
+        '<div class="sec-sub">All strategies were evaluated on the same 1,000 unseen URLs (500 phishing + 500 legitimate) from the PhiUSIIL dataset. Highlighted values are the best within each group.</div>'
+        + perf_table_html() + '</div>'
+        '<div class="box"><h4>📖 How to read the metrics</h4><div class="glossary">'
+        '<div class="g"><b>Accuracy</b>Share of all URLs that were classified correctly.</div>'
+        '<div class="g"><b>Precision</b>Of the URLs flagged as phishing, how many really were phishing.</div>'
+        '<div class="g"><b>Recall</b>Of all real phishing URLs, how many were caught.</div>'
+        '<div class="g"><b>F1-Score</b>Balance between precision and recall (harmonic mean).</div></div></div>'
+        '<div class="box"><h4>💡 Key takeaways</h4>'
+        '<div class="g">• The tree-based ensemble scores highest, but the paper notes that its near-perfect results may come from data leakage or highly discriminative features in PhiUSIIL, so external validation is still needed.</div>'
+        '<div class="g" style="margin-top:6px;">• All LLM ensembles are conservative: precision is much higher than recall, so many phishing URLs are missed. In return, LLMs explain each prediction in natural language.</div></div>',
+        height=900)
+
+# ── Tab: Graphs ───────────────────────────────────────────────────
+with tab_graph:
+    render_panel(
+        '<div class="box"><h4>📈 Metric comparison</h4>'
+        '<div class="sec-sub">Accuracy, precision, recall and F1-score of each strategy on the 1,000 held-out URLs.</div>'
+        + bars_html() + '</div>'
+        '<div class="box"><h4>🧮 Confusion matrices</h4>'
+        '<div class="sec-sub">Positive class = phishing. Rows are the actual class, columns the predicted class. Out of 500 phishing URLs, LLaMA 3.3 70B missed 112 (22.4%) while the tree-based ensemble missed 7 (1.4%).</div>'
+        + cm_html() + '</div>',
+        height=1100)
+
+# ── Tab: Scanner ──────────────────────────────────────────────────
+with tab_scan:
+    with st.container(border=True, key="input_card"):
+        # ── URL Input ─────────────────────────────────────────────
+        st.markdown('<div class="card-title">🔗 Target URL</div>', unsafe_allow_html=True)
+        url_input = st.text_input("url", placeholder="https://example.com", label_visibility="collapsed")
+
+        # ── Strategy Selection ────────────────────────────────────
+        st.markdown('<div class="section-label">Detection Strategy</div>', unsafe_allow_html=True)
+        strategy_name = st.radio(
+            "strategy",
+            options=list(STRATEGY_META.keys()),
+            label_visibility="collapsed"
+        )
+        strategy = STRATEGY_META[strategy_name]
+
+        # ── Predict Button ────────────────────────────────────────
+        st.markdown("<br>", unsafe_allow_html=True)
+        predict = st.button("🔍 Detect URL", use_container_width=True)
+
+    # ── References HTML ───────────────────────────────────────────
+    ref_html = f"""
+<div class="ref">📄 <b>Research Paper:</b> <a href="{PAPER_URL}" target="_blank">Phishing URL Detection Using LLM Ensemble and Tree-Based Ensemble</a></div>
+<div class="ref">🗄️ <b>Dataset:</b> <a href="{DATASET_URL}" target="_blank">PhiUSIIL Phishing URL Dataset — UCI ML Repository</a></div>
+"""
+
+    # ── Result ────────────────────────────────────────────────────
+    if predict:
+        if not url_input.strip():
+            st.error("Please enter a URL.")
+        else:
+            url = url_input.strip()
+            if not url.startswith(('http://', 'https://')):
+                url = 'https://' + url
+
+            if strategy["type"] == "ml":
+                with loading("Analyzing URL with Tree-Based Ensemble..."):
+                    try:
+                        models   = load_models()
+                        df_feat, fetch_info = extract_features(url)
+                        result   = ml_ensemble_predict(df_feat, models)
+
+                        is_phishing = result["is_phishing"]
+                        confidence  = result["confidence"]
+                        winning     = result["winning_model"]
+                        per_model   = result["per_model"]
+
+                        label    = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
+                        sub_text = f"{strategy['desc']} &nbsp;·&nbsp; Winning model: {winning} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
+
+                        per_model_html = ""
+                        for m, v in per_model.items():
+                            pill = '<span class="pill ph">🚨 Phishing</span>' if v['pred'] == 0 else '<span class="pill lg">✅ Legit</span>'
+                            per_model_html += f"""<div class="row"><span class="name">{m}</span><span class="r">{pill}<span class="conf">Confidence: {v['conf']:.2%}</span></span></div>"""
+
+                        render_result(label, is_phishing, strategy, sub_text,
+                                      "📊 Per-Model Prediction", per_model_html, ref_html, height=760)
+
+                        if not fetch_info["ok"]:
+                            st.warning("The page content could not be fetched, so content-based features were set to 0. "
+                                       "This prediction relies on the URL structure only and may be unreliable.")
+                        visit_option(url, is_phishing)
+                    except Exception as e:
+                        st.error(f"Model error: {e}")
+                        if "positional argument" in str(e) or "unpickle" in str(e).lower() or "version" in str(e).lower():
+                            try:
+                                import sklearn
+                                st.info(f"This looks like a library-version mismatch between where the models were trained and this server "
+                                        f"(scikit-learn {sklearn.__version__} here). Pin the same versions in requirements.txt.")
+                            except Exception:
+                                pass
+
+            else:
+                # LLM Strategy
+                api_key = None
+                try:
+                    api_key = st.secrets["OPENROUTER_API_KEY"]
+                except Exception:
+                    pass
+
+                if not api_key:
+                    st.error("OPENROUTER_API_KEY not found in Streamlit Secrets. Please add it in Settings → Secrets.")
+                else:
+                    with loading("Analyzing URL with LLaMA 3.3 70B (zero/one/two-shot)... This may take ~15 seconds."):
+                        result = llm_ensemble_predict(url, api_key)
+
+                        if not result:
+                            st.error("LLM prediction failed. Please try again.")
+                        else:
+                            is_phishing    = result["is_phishing"]
+                            confidence     = result["confidence"]
+                            winning_prompt = result["winning_prompt"]
+                            explanation    = result["explanation"]
+                            per_prompt     = result["per_prompt"]
+
+                            label    = "🚨 Phishing URL Detected" if is_phishing else "✅ Legitimate URL"
+                            sub_text = f"{strategy['desc']} &nbsp;·&nbsp; Winning prompt: {winning_prompt} &nbsp;·&nbsp; Confidence: {confidence:.2%}"
+
+                            prompt_labels = {
+                                "zero_shot": "Zero-Shot",
+                                "one_shot":  "One-Shot",
+                                "two_shot":  "Two-Shot"
+                            }
+
+                            per_prompt_html = ""
+                            for ptype, v in per_prompt.items():
+                                pill = '<span class="pill ph">🚨 Phishing</span>' if v['prediction'] == "phishing" else '<span class="pill lg">✅ Legit</span>'
+                                per_prompt_html += f"""<div class="row"><span class="name">{prompt_labels.get(ptype, ptype)}</span><span class="r">{pill}<span class="conf">Confidence: {v['confidence']:.2%}</span></span></div>"""
+
+                            per_prompt_html += f"""<div class="expl"><b>💡 Explanation (best prompt):</b><br>{esc(str(explanation))}</div>"""
+
+                            render_result(label, is_phishing, strategy, sub_text,
+                                          "📊 Per-Prompt Prediction", per_prompt_html, ref_html, height=860)
+                            visit_option(url, is_phishing)
