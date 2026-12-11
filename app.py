@@ -563,6 +563,26 @@ table.perf td.best { font-weight:700; color:var(--accent); }
 @media (max-width:560px) { .glossary, .cmgrid { grid-template-columns:1fr; } }
 """
 
+# ── CSS for the two side-by-side "Comparison" bar-chart cards ─────
+BARCHART_CSS = """
+.bc-wrap { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.bc-card { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px 16px 10px; box-shadow:0 1px 2px var(--shadow); }
+.bc-card h4 { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:700; color:var(--text); margin-bottom:14px; }
+.bc-row { display:flex; gap:8px; }
+.bc-yaxis { display:flex; flex-direction:column; justify-content:space-between; height:230px; padding-bottom:20px; }
+.bc-yaxis span { font-size:9.5px; color:var(--subtle); line-height:1; text-align:right; }
+.bc-area { flex:1; position:relative; height:230px; display:flex; align-items:flex-end; gap:6px;
+  padding-bottom:20px; border-left:1px solid var(--border);
+  background-image: repeating-linear-gradient(to top, var(--track) 0, var(--track) 1px, transparent 1px, transparent 21px);
+  background-position: left bottom 20px; }
+.bc-bar { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; position:relative; }
+.bc-bar .bc-val { font-size:9.5px; font-weight:700; color:var(--text); margin-bottom:4px; white-space:nowrap; }
+.bc-bar .bc-fill { width:62%; border-radius:6px 6px 2px 2px; box-shadow:0 2px 6px var(--shadow); }
+.bc-bar .bc-label { position:absolute; bottom:-20px; left:50%; transform:translateX(-50%) rotate(-18deg); transform-origin:top center; font-size:9px; color:var(--muted); white-space:nowrap; max-width:70px; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:560px) { .bc-wrap { grid-template-columns:1fr; } }
+"""
+
+
 def render_panel(body_html, height=500):
     components.html(f"""
     <style>{RESULT_CSS} {PANEL_CSS} :root {{ {ROOT_VARS} }}</style>
@@ -617,6 +637,46 @@ def cm_html():
                 + '</div></div>')
     return out + '</div>'
 
+
+def _bc_card_html(icon, title, metric_idx, color):
+    """Build one vertical bar-chart card (like the reference screenshot) for a single metric.
+    metric_idx: 1=Accuracy, 2=Precision, 3=Recall, 4=F1-Score within GRAPH_ROWS tuples."""
+    yaxis = "".join(f"<span>{v}%</span>" for v in range(100, -1, -10))
+    bars = ""
+    for row in GRAPH_ROWS:
+        name, val = row[0], row[metric_idx]
+        bars += (
+            f'<div class="bc-bar">'
+            f'<div class="bc-val">{val:.1f}%</div>'
+            f'<div class="bc-fill" style="height:{val}%; background:{color};"></div>'
+            f'<div class="bc-label">{name}</div>'
+            f'</div>'
+        )
+    return (
+        f'<div class="bc-card"><h4>{icon} {title}</h4>'
+        f'<div class="bc-row"><div class="bc-yaxis">{yaxis}</div>'
+        f'<div class="bc-area">{bars}</div></div></div>'
+    )
+
+def graphs_cards_html():
+    acc_card = _bc_card_html("📊", "Accuracy Comparison", 1, T["m2"])
+    f1_card  = _bc_card_html("🎯", "F1-Score Comparison", 4, T["m3"])
+    return f'<div class="bc-wrap">{acc_card}{f1_card}</div>'
+
+def render_graphs_cards(height=360):
+    components.html(f"""
+    <style>{RESULT_CSS} {BARCHART_CSS} :root {{ {ROOT_VARS} }}</style>
+    {graphs_cards_html()}
+    <script>
+      function fit() {{ try {{ window.frameElement.style.height = (document.body.scrollHeight + 10) + 'px'; }} catch (e) {{}} }}
+      window.addEventListener('load', fit);
+      window.addEventListener('resize', fit);
+      setTimeout(fit, 60);
+      setTimeout(fit, 250);
+      setTimeout(fit, 700);
+    </script>
+    """, height=max(height, 300), scrolling=False)
+
 def visit_option(url, is_phishing):
     if is_phishing:
         st.markdown('<div class="visit-note danger">⚠️ This site was flagged as phishing, so the visit option is not offered.</div>', unsafe_allow_html=True)
@@ -667,23 +727,10 @@ with tab_perf:
 # ── Tab: Graphs ───────────────────────────────────────────────────
 with tab_graph:
     st.markdown('<div class="section-label">📈 Metric comparison across strategies</div>', unsafe_allow_html=True)
-    st.caption("Accuracy, precision, recall and F1-score of each strategy on the 1,000 held-out URLs.")
+    st.caption("Accuracy and F1-score of each strategy on the 1,000 held-out URLs.")
 
-    names = [r[0] for r in GRAPH_ROWS]
-    fig = go.Figure()
-    for i, (metric, color) in enumerate(zip(["Accuracy", "Precision", "Recall", "F1-Score"], [T["m1"], T["m2"], T["m3"], T["m4"]])):
-        fig.add_trace(go.Bar(name=metric, x=names, y=[r[i + 1] for r in GRAPH_ROWS], marker_color=color))
-    fig.update_layout(
-        template="plotly_dark" if st.session_state.dark else "plotly_white",
-        barmode="group",
-        yaxis=dict(title="Score (%)", range=[0, 100], gridcolor=T["track"], tickfont=dict(color=T["text"]), title_font=dict(color=T["text"])),
-        xaxis=dict(tickangle=-15, tickfont=dict(color=T["text"])),
-        plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)",
-        font=dict(color=T["text"], family="Outfit, sans-serif"),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, font=dict(color=T["text"])),
-        margin=dict(t=10, l=10, r=10, b=10), height=420,
-    )
-    st.plotly_chart(fig, width="stretch")
+    render_graphs_cards(height=360)
+
     render_panel(
         '<div class="box"><h4>🧮 Confusion matrices</h4>'
         '<div class="sec-sub">Positive class = phishing. Rows are the actual class, columns the predicted class. Out of 500 phishing URLs, LLaMA 3.3 70B missed 112 (22.4%) while the tree-based ensemble missed 7 (1.4%).</div>'
