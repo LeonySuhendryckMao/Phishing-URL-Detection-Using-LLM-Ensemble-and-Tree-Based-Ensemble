@@ -478,8 +478,9 @@ def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_h
       function fit() {{ try {{ window.frameElement.style.height = (document.body.scrollHeight + 4) + 'px'; }} catch (e) {{}} }}
       window.addEventListener('load', fit);
       window.addEventListener('resize', fit);
-      setTimeout(fit, 300);
-      setTimeout(fit, 1200);
+      setTimeout(fit, 60);
+      setTimeout(fit, 250);
+      setTimeout(fit, 700);
     </script>
     """, height=max(height, 300), scrolling=False)
 
@@ -573,8 +574,9 @@ def render_panel(body_html, height=700):
       function fit() {{ try {{ window.frameElement.style.height = (document.body.scrollHeight + 4) + 'px'; }} catch (e) {{}} }}
       window.addEventListener('load', fit);
       window.addEventListener('resize', fit);
-      setTimeout(fit, 300);
-      setTimeout(fit, 1200);
+      setTimeout(fit, 60);
+      setTimeout(fit, 250);
+      setTimeout(fit, 700);
     </script>
     """, height=max(height, 300), scrolling=False)
 
@@ -730,7 +732,7 @@ with tab_scan:
                             per_model_html += f"""<div class="row"><span class="name">{m}</span><span class="r">{pill}<span class="conf">Confidence: {v['conf']:.2%}</span></span></div>"""
 
                         render_result(label, is_phishing, strategy, sub_text,
-                                      "📊 Per-Model Prediction", per_model_html, ref_html, height=760)
+                                      "📊 Per-Model Prediction", per_model_html, ref_html, height=620)
 
                         visit_option(url, is_phishing)
                     except Exception as e:
@@ -783,5 +785,5 @@ with tab_scan:
                             per_prompt_html += f"""<div class="expl"><b>💡 Explanation (best prompt):</b><br>{esc(str(explanation))}</div>"""
 
                             render_result(label, is_phishing, strategy, sub_text,
-                                          "📊 Per-Prompt Prediction", per_prompt_html, ref_html, height=860)
+                                          "📊 Per-Prompt Prediction", per_prompt_html, ref_html, height=700)
                             visit_option(url, is_phishing)
