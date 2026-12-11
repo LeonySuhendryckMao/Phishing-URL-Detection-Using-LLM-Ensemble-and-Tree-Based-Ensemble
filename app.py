@@ -445,6 +445,39 @@ body { font-family:'Outfit', sans-serif; background:transparent; color:var(--tex
 @media (max-width:560px) { .grid { grid-template-columns:repeat(2,1fr); } .row { flex-wrap:wrap; } }
 """
 
+# ── Robust iframe auto-height script ───────────────────────────────
+# Streamlit tabs keep inactive tab panels hidden (effectively 0 width/height)
+# until the user clicks them. A components.html iframe that renders while its
+# tab is hidden measures a wrong (too small) scrollHeight, and a one-shot
+# setTimeout chain can "freeze" that wrong height forever — which is what
+# caused the Key-Takeaways text to overlap the footer on the Performance tab.
+# This script keeps re-measuring: on load/resize, on a short poll, AND via
+# ResizeObserver/IntersectionObserver so it corrects itself the moment the
+# tab actually becomes visible.
+FIT_JS = """
+<script>
+(function(){
+  function fit(){
+    try {
+      var h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+      if (h > 0) { window.frameElement.style.height = (h + 6) + 'px'; }
+    } catch (e) {}
+  }
+  fit();
+  window.addEventListener('load', fit);
+  window.addEventListener('resize', fit);
+  var tries = 0;
+  var iv = setInterval(function(){ fit(); tries++; if (tries > 25) clearInterval(iv); }, 150);
+  if (window.ResizeObserver) { new ResizeObserver(fit).observe(document.body); }
+  if (window.IntersectionObserver) {
+    new IntersectionObserver(function(entries){
+      entries.forEach(function(en){ if (en.isIntersecting) fit(); });
+    }, {threshold: 0}).observe(document.body);
+  }
+})();
+</script>
+"""
+
 def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_html, ref_html, height=480):
     if is_phishing:
         bg, border, tcolor = T["ph_bg"], T["ph_border"], T["ph_text"]
@@ -475,14 +508,7 @@ def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_h
         <div class="box"><h4>{detail_title}</h4>{detail_html}</div>
         <div class="box"><h4 style="color:var(--muted);">📚 References</h4>{ref_html}</div>
     </div>
-    <script>
-      function fit() {{ try {{ window.frameElement.style.height = (document.body.scrollHeight + 4) + 'px'; }} catch (e) {{}} }}
-      window.addEventListener('load', fit);
-      window.addEventListener('resize', fit);
-      setTimeout(fit, 60);
-      setTimeout(fit, 250);
-      setTimeout(fit, 700);
-    </script>
+    {FIT_JS}
     """, height=max(height, 300), scrolling=False)
 
 from contextlib import contextmanager
@@ -563,7 +589,7 @@ table.perf td.best { font-weight:700; color:var(--accent); }
 @media (max-width:560px) { .glossary, .cmgrid { grid-template-columns:1fr; } }
 """
 
-# ── CSS for the two side-by-side "Comparison" bar-chart cards ─────
+# ── CSS for the four side-by-side "Comparison" bar-chart cards ─────
 BARCHART_CSS = """
 .bc-wrap { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
 .bc-card { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px 16px 10px; box-shadow:0 1px 2px var(--shadow); }
@@ -587,15 +613,7 @@ def render_panel(body_html, height=500):
     components.html(f"""
     <style>{RESULT_CSS} {PANEL_CSS} :root {{ {ROOT_VARS} }}</style>
     <div class="panel">{body_html}</div>
-    <script>
-      function fit() {{ try {{ window.frameElement.style.height = (document.body.scrollHeight + 4) + 'px'; }} catch (e) {{}} }}
-      window.addEventListener('load', fit);
-      window.addEventListener('resize', fit);
-      setTimeout(fit, 60);
-      setTimeout(fit, 250);
-      setTimeout(fit, 700);
-      setTimeout(fit, 1500);
-    </script>
+    {FIT_JS}
     """, height=max(height, 300), scrolling=False)
 
 def perf_table_html():
@@ -659,22 +677,17 @@ def _bc_card_html(icon, title, metric_idx, color):
     )
 
 def graphs_cards_html():
-    acc_card = _bc_card_html("📊", "Accuracy Comparison", 1, T["m2"])
-    f1_card  = _bc_card_html("🎯", "F1-Score Comparison", 4, T["m3"])
-    return f'<div class="bc-wrap">{acc_card}{f1_card}</div>'
+    acc_card  = _bc_card_html("📊", "Accuracy Comparison",  1, T["m1"])
+    prec_card = _bc_card_html("🎯", "Precision Comparison", 2, T["m2"])
+    rec_card  = _bc_card_html("📡", "Recall Comparison",    3, T["m3"])
+    f1_card   = _bc_card_html("⭐", "F1-Score Comparison",  4, T["m4"])
+    return f'<div class="bc-wrap">{acc_card}{prec_card}{rec_card}{f1_card}</div>'
 
-def render_graphs_cards(height=360):
+def render_graphs_cards(height=700):
     components.html(f"""
     <style>{RESULT_CSS} {BARCHART_CSS} :root {{ {ROOT_VARS} }}</style>
     {graphs_cards_html()}
-    <script>
-      function fit() {{ try {{ window.frameElement.style.height = (document.body.scrollHeight + 10) + 'px'; }} catch (e) {{}} }}
-      window.addEventListener('load', fit);
-      window.addEventListener('resize', fit);
-      setTimeout(fit, 60);
-      setTimeout(fit, 250);
-      setTimeout(fit, 700);
-    </script>
+    {FIT_JS}
     """, height=max(height, 300), scrolling=False)
 
 def visit_option(url, is_phishing):
@@ -727,9 +740,9 @@ with tab_perf:
 # ── Tab: Graphs ───────────────────────────────────────────────────
 with tab_graph:
     st.markdown('<div class="section-label">📈 Metric comparison across strategies</div>', unsafe_allow_html=True)
-    st.caption("Accuracy and F1-score of each strategy on the 1,000 held-out URLs.")
+    st.caption("Accuracy, Precision, Recall and F1-score of each strategy on the 1,000 held-out URLs.")
 
-    render_graphs_cards(height=360)
+    render_graphs_cards(height=700)
 
     render_panel(
         '<div class="box"><h4>🧮 Confusion matrices</h4>'
