@@ -10,6 +10,8 @@ import json
 import time
 import requests
 import urllib3
+import os
+from datetime import datetime, timezone, timedelta
 from urllib.parse import urlparse
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -20,6 +22,44 @@ st.set_page_config(
     page_icon="🛡️",
     layout="centered",
 )
+
+# ── Daily LLM usage limit ─────────────────────────────────────────
+DAILY_LIMIT = 75
+USAGE_FILE  = "llm_usage.json"
+
+def _today_str():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+def load_usage():
+    data = {}
+    if os.path.exists(USAGE_FILE):
+        try:
+            with open(USAGE_FILE, "r") as f:
+                data = json.load(f)
+        except Exception:
+            data = {}
+    if data.get("date") != _today_str():
+        data = {"date": _today_str(), "count": 0}
+        save_usage(data)
+    return data
+
+def save_usage(data):
+    try:
+        with open(USAGE_FILE, "w") as f:
+            json.dump(data, f)
+    except Exception:
+        pass
+
+def increment_usage():
+    data = load_usage()
+    data["count"] = data.get("count", 0) + 1
+    save_usage(data)
+    return data["count"]
+
+def seconds_until_reset_utc():
+    now = datetime.now(timezone.utc)
+    tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return int((tomorrow - now).total_seconds())
 
 # ── Custom CSS ────────────────────────────────────────────────────
 # ── Theme (light / dark) ──────────────────────────────────────────
@@ -98,6 +138,8 @@ html, body, .stApp { font-family: 'Outfit', sans-serif; }
 .stButton > button { width:100%; background:var(--btn) !important; border:none !important; border-radius:12px !important; font-weight:600 !important; font-size:15px !important; padding:12px !important; box-shadow:0 4px 12px var(--btn-shadow); }
 .stButton > button:hover { background:var(--btn-hover) !important; }
 .stButton > button, .stButton > button p { color:#fff !important; }
+.stButton > button:disabled { background:var(--track) !important; box-shadow:none !important; cursor:not-allowed !important; }
+.stButton > button:disabled p { color:var(--subtle) !important; }
 
 /* Loader */
 .loader-wrap { display:flex; align-items:center; gap:16px; background:var(--loader-bg); border:1px solid var(--loader-border); border-radius:16px; padding:1.1rem 1.4rem; margin-top:1rem; }
@@ -154,8 +196,8 @@ LOG_COLS = [
 PAPER_URL   = "https://ieeexplore.ieee.org"
 DATASET_URL = "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset"
 
-LLM_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-LLAMA_MODEL   = "openai/gpt-oss-20b"
+LLM_API_URL   = "https://openrouter.ai/api/v1/chat/completions"
+LLAMA_MODEL   = "meta-llama/llama-3.3-70b-instruct"  # OpenRouter model id
 
 PROMPTS = {
     "zero_shot": """You are an assistant that MUST reply in strict JSON (no extra text).
@@ -446,21 +488,28 @@ body { font-family:'Outfit', sans-serif; background:transparent; color:var(--tex
 """
 
 # ── Robust iframe auto-height script ───────────────────────────────
-# Streamlit tabs keep inactive tab panels hidden (effectively 0 width/height)
-# until the user clicks them. A components.html iframe that renders while its
-# tab is hidden measures a wrong (too small) scrollHeight, and a one-shot
-# setTimeout chain can "freeze" that wrong height forever — which is what
-# caused the Key-Takeaways text to overlap the footer on the Performance tab.
-# This script keeps re-measuring: on load/resize, on a short poll, AND via
-# ResizeObserver/IntersectionObserver so it corrects itself the moment the
-# tab actually becomes visible.
+# Streamlit's components.html wrapper sets the iframe height based on the
+# `height=` argument passed from Python, and listens for the official
+# "streamlit:setFrameHeight" postMessage to resize it dynamically.
+# Directly mutating window.frameElement.style.height from inside the iframe
+# does NOT reliably propagate to the wrapper <div> that Streamlit renders
+# around it — which is what caused a big empty gap between the result card
+# and "Visit this site" whenever the actual content was shorter than the
+# `height=` value passed in. Posting the proper message fixes this and keeps
+# the same re-measuring strategy (load/resize/poll/observers) so it also
+# self-corrects the moment a previously-hidden tab becomes visible.
 FIT_JS = """
 <script>
 (function(){
+  function sendHeight(h){
+    try {
+      window.parent.postMessage({ type: "streamlit:setFrameHeight", height: h }, "*");
+    } catch (e) {}
+  }
   function fit(){
     try {
       var h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
-      if (h > 0) { window.frameElement.style.height = (h + 6) + 'px'; }
+      if (h > 0) { sendHeight(h + 6); }
     } catch (e) {}
   }
   fit();
@@ -607,6 +656,53 @@ BARCHART_CSS = """
 .bc-bar .bc-label { position:absolute; bottom:-20px; left:50%; transform:translateX(-50%) rotate(-18deg); transform-origin:top center; font-size:9px; color:var(--muted); white-space:nowrap; max-width:70px; overflow:hidden; text-overflow:ellipsis; }
 @media (max-width:560px) { .bc-wrap { grid-template-columns:1fr; } }
 """
+
+# ── CSS + renderer for the LLM daily-quota card with live countdown ─
+QUOTA_CSS = """
+.quota-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px 16px; margin:10px 0 4px; box-shadow:0 1px 2px var(--shadow); }
+.quota-top { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; font-weight:600; color:var(--text); margin-bottom:8px; }
+.quota-count { color:var(--muted); font-weight:500; }
+.quota-bar { height:6px; background:var(--track); border-radius:99px; overflow:hidden; margin-bottom:8px; }
+.quota-bar span { display:block; height:100%; border-radius:99px; transition:width 0.3s; }
+.quota-sub { font-size:11.5px; color:var(--muted); }
+.quota-sub b { color:var(--accent); font-variant-numeric:tabular-nums; }
+.quota-sub.limit { color:var(--ph-text); }
+"""
+
+def render_llm_quota(used, limit, seconds_left, height=110):
+    remaining = max(0, limit - used)
+    pct = min(100, int(used / limit * 100)) if limit else 0
+    bar_color = T["ph_text"] if remaining == 0 else ("#f59e0b" if remaining <= limit * 0.2 else T["m1"])
+    sub_class = "limit" if remaining == 0 else ""
+    sub_text = (
+        "🚫 Limit tercapai hari ini · reset dalam <b id='cd'>--:--:--</b> (UTC)"
+        if remaining == 0 else
+        f"{remaining} dari {limit} scan tersisa hari ini · reset dalam <b id='cd'>--:--:--</b> (UTC)"
+    )
+    components.html(f"""
+    <style>{QUOTA_CSS} :root {{ {ROOT_VARS} }}</style>
+    <div class="quota-card">
+      <div class="quota-top"><span>📊 Kuota LLM harian</span><span class="quota-count">{used}/{limit} terpakai</span></div>
+      <div class="quota-bar"><span style="width:{pct}%; background:{bar_color};"></span></div>
+      <div class="quota-sub {sub_class}">{sub_text}</div>
+    </div>
+    <script>
+      (function(){{
+        let secs = {seconds_left};
+        const el = document.getElementById('cd');
+        function fmt(s){{
+          s = Math.max(0, s);
+          const h = String(Math.floor(s/3600)).padStart(2,'0');
+          const m = String(Math.floor((s%3600)/60)).padStart(2,'0');
+          const sec = String(s%60).padStart(2,'0');
+          return h+':'+m+':'+sec;
+        }}
+        if (el) el.textContent = fmt(secs);
+        setInterval(function(){{ secs = Math.max(0, secs-1); if (el) el.textContent = fmt(secs); }}, 1000);
+      }})();
+    </script>
+    {FIT_JS}
+    """, height=height, scrolling=False)
 
 
 def render_panel(body_html, height=500):
@@ -766,9 +862,25 @@ with tab_scan:
         )
         strategy = STRATEGY_META[strategy_name]
 
+        # ── LLM daily quota countdown (only shown when an LLM strategy is selected) ──
+        usage        = load_usage()
+        used_today   = usage.get("count", 0)
+        remaining    = max(0, DAILY_LIMIT - used_today)
+        secs_to_reset = seconds_until_reset_utc()
+
+        if strategy["type"] == "llm":
+            render_llm_quota(used_today, DAILY_LIMIT, secs_to_reset)
+
         # ── Predict Button ────────────────────────────────────────
         st.markdown("<br>", unsafe_allow_html=True)
-        predict = st.button("🔍 Detect URL", use_container_width=True)
+        limit_reached = strategy["type"] == "llm" and remaining <= 0
+        predict = st.button(
+            "🔍 Detect URL",
+            use_container_width=True,
+            disabled=limit_reached,
+        )
+        if limit_reached:
+            st.caption(f"🚫 Limit {DAILY_LIMIT} scan LLM/hari sudah tercapai. Coba lagi setelah reset 00:00 UTC.")
 
     # ── References HTML ───────────────────────────────────────────
     ref_html = f"""
@@ -823,13 +935,16 @@ with tab_scan:
                 # LLM Strategy
                 api_key = None
                 try:
-                    api_key = st.secrets["GROQ_API_KEY"]
+                    api_key = st.secrets["OPENROUTER_API_KEY"]
                 except Exception:
                     pass
 
                 if not api_key:
                     st.error("OPENROUTER_API_KEY not found in Streamlit Secrets. Please add it in Settings → Secrets.")
+                elif load_usage().get("count", 0) >= DAILY_LIMIT:
+                    st.error(f"🚫 Limit {DAILY_LIMIT} scan LLM/hari sudah tercapai. Coba lagi setelah reset 00:00 UTC.")
                 else:
+                    increment_usage()
                     with loading("Analyzing URL with LLaMA 3.3 70B (zero/one/two-shot)... This may take ~15 seconds."):
                         result = llm_ensemble_predict(url, api_key)
 
