@@ -152,8 +152,23 @@ html, body, .stApp { font-family: 'Outfit', sans-serif; }
 /* Tabs (nav style) */
 .stApp [data-baseweb="tab-list"], .stApp [role="tablist"] { gap:6px; justify-content:center; }
 .stApp button[role="tab"] { background:transparent !important; padding:10px 18px; }
-.stApp button[role="tab"] p { color:var(--tab-inactive) !important; font-weight:600 !important; font-size:14px !important; }
-.stApp button[role="tab"][aria-selected="true"] p { color:var(--accent) !important; }
+/* Target the button itself plus every possible wrapper Streamlit might put
+   the label text in (p, span, div) so the color reliably applies in dark
+   mode regardless of exactly which element the text ends up in. */
+.stApp button[role="tab"],
+.stApp button[role="tab"] p,
+.stApp button[role="tab"] span,
+.stApp button[role="tab"] div {
+  color:var(--tab-inactive) !important;
+  font-weight:600 !important;
+  font-size:14px !important;
+}
+.stApp button[role="tab"][aria-selected="true"],
+.stApp button[role="tab"][aria-selected="true"] p,
+.stApp button[role="tab"][aria-selected="true"] span,
+.stApp button[role="tab"][aria-selected="true"] div {
+  color:var(--accent) !important;
+}
 .stApp [data-baseweb="tab-highlight"] { background-color:var(--accent) !important; }
 .stApp [data-baseweb="tab-border"] { background-color:var(--border) !important; }
 
