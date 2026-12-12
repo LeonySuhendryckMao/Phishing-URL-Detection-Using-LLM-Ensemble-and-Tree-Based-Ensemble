@@ -150,27 +150,34 @@ html, body, .stApp { font-family: 'Outfit', sans-serif; }
 @keyframes spin { to { transform:rotate(360deg); } }
 
 /* Tabs (nav style) */
-.stApp [data-baseweb="tab-list"], .stApp [role="tablist"] { gap:6px; justify-content:center; }
-.stApp button[role="tab"] { background:transparent !important; padding:10px 18px; }
+/* Every selector here is prefixed with [data-testid="stTabs"] (in addition
+   to .stApp) to raise its specificity above Streamlit's own built-in tab
+   styling — without this prefix, Streamlit's default theme color (its red
+   primaryColor) can win the cascade and our color never visibly applies,
+   which is what was happening before. */
+.stApp [data-testid="stTabs"] [data-baseweb="tab-list"],
+.stApp [data-testid="stTabs"] [role="tablist"] { gap:6px; justify-content:center; }
+.stApp [data-testid="stTabs"] button[role="tab"],
+.stApp [data-testid="stTabs"] button[data-baseweb="tab"] { background:transparent !important; padding:10px 18px; }
 /* Target the button itself plus every possible wrapper Streamlit might put
    the label text in (p, span, div) so the color reliably applies in dark
    mode regardless of exactly which element the text ends up in. */
-.stApp button[role="tab"],
-.stApp button[role="tab"] p,
-.stApp button[role="tab"] span,
-.stApp button[role="tab"] div {
+.stApp [data-testid="stTabs"] button[role="tab"],
+.stApp [data-testid="stTabs"] button[role="tab"] p,
+.stApp [data-testid="stTabs"] button[role="tab"] span,
+.stApp [data-testid="stTabs"] button[role="tab"] div {
   color:var(--tab-inactive) !important;
   font-weight:600 !important;
   font-size:14px !important;
 }
-.stApp button[role="tab"][aria-selected="true"],
-.stApp button[role="tab"][aria-selected="true"] p,
-.stApp button[role="tab"][aria-selected="true"] span,
-.stApp button[role="tab"][aria-selected="true"] div {
+.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"],
+.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
+.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] span,
+.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] div {
   color:var(--accent) !important;
 }
-.stApp [data-baseweb="tab-highlight"] { background-color:var(--accent) !important; }
-.stApp [data-baseweb="tab-border"] { background-color:var(--border) !important; }
+.stApp [data-testid="stTabs"] [data-baseweb="tab-highlight"] { background-color:var(--accent) !important; }
+.stApp [data-testid="stTabs"] [data-baseweb="tab-border"] { background-color:var(--border) !important; }
 
 /* Visit-site button (shown only for safe results) */
 .stApp [data-testid^="stBaseLinkButton"] { background:var(--lg-pill) !important; border:1px solid var(--lg-border) !important; border-radius:12px !important; padding:0.6rem 1rem !important; text-decoration:none !important; }
