@@ -558,26 +558,10 @@ def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_h
     else:
         bg, border, tcolor = T["lg_bg"], T["lg_border"], T["lg_text"]
 
-    def metric(value, name, desc, color):
-        return (
-            f'<div class="m"><div class="mv" style="color:{color};">{value}%</div>'
-            f'<div class="ml">{name}</div>'
-            f'<div class="bar"><span style="width:{value}%; background:{color};"></span></div>'
-            f'<div class="md">{desc}</div></div>'
-        )
-
-    metrics = (
-        metric(strategy['acc'],  "Accuracy",  "Overall correct predictions on 1,000 held-out URLs", T["m1"])
-        + metric(strategy['prec'], "Precision", "Of URLs flagged phishing, how many were truly phishing", T["m2"])
-        + metric(strategy['rec'],  "Recall",    "Of all actual phishing URLs, how many were correctly detected", T["m3"])
-        + metric(strategy['f1'],   "F1-Score",  "Harmonic mean of Precision and Recall", T["m4"])
-    )
-
     st.markdown(f"""
     <div class="card" style="background:{bg}; border:1px solid {border};">
         <div class="title" style="color:{tcolor};">{label}</div>
         <div class="sub">{sub_text}</div>
-        <div class="grid">{metrics}</div>
         <div class="box"><h4>{detail_title}</h4>{detail_html}</div>
         <div class="box"><h4 style="color:var(--muted);">📚 References</h4>{ref_html}</div>
     </div>
