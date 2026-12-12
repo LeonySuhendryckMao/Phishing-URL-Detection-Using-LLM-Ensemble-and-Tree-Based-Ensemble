@@ -149,48 +149,6 @@ html, body, .stApp { font-family: 'Outfit', sans-serif; }
 .loader-sub { font-size:12px; color:var(--muted); margin-top:2px; }
 @keyframes spin { to { transform:rotate(360deg); } }
 
-/* Tabs (nav style) */
-/* Fix (dark mode tab text invisible):
-   Streamlit wraps each tab label inside its own
-   [data-testid="stMarkdownContainer"] + <p>, and its built-in stylesheet
-   sets the text color there with a rule that can beat a plain
-   ".stApp [data-testid=...]" selector even with !important, because the
-   specificity ends up tied or Streamlit's own rule loads later.
-   Repeating ".stApp" several times does not change what it matches (the
-   element either has that class or it doesn't) but it DOES legitimately
-   add extra class-selector weight to our rule's specificity score, which
-   is enough to win the cascade reliably. We also target
-   [data-testid="stMarkdownContainer"] directly, since that's the actual
-   wrapper Streamlit uses for the label text, plus a wildcard * underneath
-   it to catch the <p> or any other element it renders the text in. */
-.stApp [data-testid="stTabs"] [data-baseweb="tab-list"],
-.stApp [data-testid="stTabs"] [role="tablist"] { gap:6px; justify-content:center; }
-.stApp [data-testid="stTabs"] button[role="tab"],
-.stApp [data-testid="stTabs"] button[data-baseweb="tab"] { background:transparent !important; padding:10px 18px; }
-
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"],
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] [data-testid="stMarkdownContainer"],
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] [data-testid="stMarkdownContainer"] p,
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] [data-testid="stMarkdownContainer"] *,
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] p,
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] span,
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] div {
-  color:var(--tab-inactive) !important;
-  font-weight:600 !important;
-  font-size:14px !important;
-}
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"],
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"],
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"] p,
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"] *,
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] span,
-.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] div {
-  color:var(--accent) !important;
-}
-.stApp [data-testid="stTabs"] [data-baseweb="tab-highlight"] { background-color:var(--accent) !important; }
-.stApp [data-testid="stTabs"] [data-baseweb="tab-border"] { background-color:var(--border) !important; }
-
 /* Visit-site button (shown only for safe results) */
 .stApp [data-testid^="stBaseLinkButton"] { background:var(--lg-pill) !important; border:1px solid var(--lg-border) !important; border-radius:12px !important; padding:0.6rem 1rem !important; text-decoration:none !important; }
 .stApp [data-testid^="stBaseLinkButton"], .stApp [data-testid^="stBaseLinkButton"] p { color:var(--lg-text) !important; font-weight:600 !important; }
@@ -207,14 +165,6 @@ html, body, .stApp { font-family: 'Outfit', sans-serif; }
 """, unsafe_allow_html=True)
 
 # ── Card / panel / chart CSS ───────────────────────────────────────
-# NOTE: these used to be injected *inside* separate components.html() iframes
-# with a hard-coded pixel height passed from Python. A fixed iframe height
-# can't follow the real content height, so long content got clipped (e.g.
-# "Key Takeaways" in the Performance tab) and short content left a big empty
-# gap below it (e.g. before "Visit this site"). Injecting this CSS once,
-# globally, and rendering the cards with st.markdown() instead of iframes
-# makes them normal page content, so their height always matches their
-# content automatically — no more clipping and no more gaps.
 st.markdown("""
 <style>
 .card { border-radius:20px; padding:1.4rem; }
@@ -585,7 +535,7 @@ def llm_ensemble_predict(url, api_key):
         "per_prompt":     per_prompt,
     }
 
-# ── Render result card (now plain markdown, not an iframe) ─────────
+# ── Render result card (plain markdown, not an iframe) ─────────
 def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_html, ref_html):
     if is_phishing:
         bg, border, tcolor = T["ph_bg"], T["ph_border"], T["ph_text"]
@@ -626,9 +576,6 @@ PERF_ROWS = [
         ("Ensemble (Max-Confidence)", "RF + DT + XGBoost", 98.90, 99.20, 98.60, 98.90),
     ]),
 ]
-# Only the best-performing strategy from each family is shown in the Graphs
-# tab, to keep the comparison focused (instead of every strategy tested in
-# the paper).
 GRAPH_ROWS = [
     ("Prompt-Based · LLaMA 3.3 70B", 86.70, 94.90, 77.60, 85.40),
     ("Tree-Based Ensemble", 98.90, 99.20, 98.60, 98.90),
@@ -719,10 +666,6 @@ def visit_option(url, is_phishing):
     st.markdown('<div class="visit-note">Opens in a new tab. No detector is 100% accurate — stay careful when entering personal data.</div>', unsafe_allow_html=True)
 
 # ── CSS + renderer for the small LLM daily-quota card with live countdown ──
-# This one stays as components.html() because it needs a running <script>
-# (the live countdown); st.markdown() does not execute <script> tags. Its
-# content is small and fixed, so it isn't exposed to the clipping/gap bug
-# described above.
 QUOTA_CSS = """
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
 * { box-sizing:border-box; }
@@ -785,42 +728,52 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-tab_scan, tab_perf, tab_graph = st.tabs(["🔍 Scanner", "📊 Performance", "📈 Graphs"])
+# ── Custom tab navigation ───────────────────────────────────────────
+# Dibuat sendiri (bukan st.tabs()) supaya warnanya murni kita yang kontrol
+# lewat key-based CSS (".st-key-...") — pola yang sama persis dengan tombol
+# dark-mode di atas, yang sudah terbukti berubah warna otomatis mengikuti
+# session_state.dark. Jadi tidak ada CSS bawaan Streamlit yang bisa menimpa.
+if "active_tab" not in st.session_state:
+    st.session_state.active_tab = "scan"
 
-# ── JS fallback: force-paint tab label colors ──────────────────────
-# Belt-and-suspenders fix for dark mode. If Streamlit's own stylesheet still
-# wins the CSS cascade for the tab label text (e.g. it sets an inline style,
-# which no external !important rule can beat), this script reaches into the
-# PARENT document (this widget itself lives in its own iframe) and sets
-# element.style.color directly, which always wins. It re-applies on every
-# DOM mutation, so it keeps working across tab switches and dark/light toggles.
-components.html(f"""
-<script>
-(function() {{
-  const activeColor   = "{T['accent']}";
-  const inactiveColor = "{T['tab_inactive']}";
-  function paintTabs() {{
-    try {{
-      const doc = window.parent.document;
-      doc.querySelectorAll('[data-testid="stTabs"] button[role="tab"]').forEach(function(btn) {{
-        const color = btn.getAttribute('aria-selected') === 'true' ? activeColor : inactiveColor;
-        btn.style.setProperty('color', color, 'important');
-        btn.querySelectorAll('p, span, div').forEach(function(el) {{
-          el.style.setProperty('color', color, 'important');
-        }});
-      }});
-    }} catch (e) {{ /* no-op */ }}
-  }}
-  paintTabs();
-  try {{
-    const obs = new MutationObserver(paintTabs);
-    obs.observe(window.parent.document.body, {{ childList: true, subtree: true, attributes: true }});
-  }} catch (e) {{ /* no-op */ }}
-}})();
-</script>
-""", height=0)
+def _set_tab(name):
+    st.session_state.active_tab = name
 
-# ── Footer (placed right after the tabs so it always renders) ─────
+with st.container(key="tabbar"):
+    nav1, nav2, nav3 = st.columns(3)
+    with nav1:
+        st.button("🔍 Scanner", key="nav_scan", on_click=_set_tab, args=("scan",), use_container_width=True)
+    with nav2:
+        st.button("📊 Performance", key="nav_perf", on_click=_set_tab, args=("perf",), use_container_width=True)
+    with nav3:
+        st.button("📈 Graphs", key="nav_graph", on_click=_set_tab, args=("graph",), use_container_width=True)
+
+active_tab     = st.session_state.active_tab
+_active_color  = T["accent"]
+_inactive_color = T["tab_inactive"]
+st.markdown(f"""
+<style>
+.stApp .st-key-tabbar {{ border-bottom:1px solid var(--border); margin-bottom:14px; }}
+.stApp .st-key-tabbar [data-testid="stHorizontalBlock"] {{ gap:6px; }}
+.stApp .st-key-nav_scan button, .stApp .st-key-nav_perf button, .stApp .st-key-nav_graph button {{
+  background:transparent !important;
+  border:none !important;
+  border-bottom:2px solid transparent !important;
+  border-radius:0 !important;
+  box-shadow:none !important;
+  padding:10px 6px !important;
+}}
+.stApp .st-key-nav_scan button p, .stApp .st-key-nav_perf button p, .stApp .st-key-nav_graph button p {{
+  color:{_inactive_color} !important;
+  font-weight:600 !important;
+  font-size:14px !important;
+}}
+.stApp .st-key-nav_{active_tab} button {{ border-bottom:2px solid {_active_color} !important; }}
+.stApp .st-key-nav_{active_tab} button p {{ color:{_active_color} !important; }}
+</style>
+""", unsafe_allow_html=True)
+
+# ── Footer (placed right after the nav so it always renders) ─────
 st.markdown("""
 <div class="footer">
     Phishing URL Detection · Binus University · 2026<br>
@@ -828,8 +781,8 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-# ── Tab: Performance ──────────────────────────────────────────────
-with tab_perf:
+# ── Section: Performance ──────────────────────────────────────────
+if active_tab == "perf":
     render_panel(
         '<div class="box"><h4>📊 Results on the held-out set</h4>'
         '<div class="sec-sub">All strategies were evaluated on the same 1,000 unseen URLs (500 phishing + 500 legitimate) from the PhiUSIIL dataset. Highlighted values are the best within each group.</div>'
@@ -844,8 +797,8 @@ with tab_perf:
         '<div class="g" style="margin-top:6px;">• The best LLM strategy is conservative: precision (94.90%) is much higher than recall (77.60%), so some phishing URLs are missed. In return, it explains each prediction in natural language.</div></div>'
     )
 
-# ── Tab: Graphs ───────────────────────────────────────────────────
-with tab_graph:
+# ── Section: Graphs ───────────────────────────────────────────────
+elif active_tab == "graph":
     st.markdown('<div class="section-label">📈 Best LLM vs. Best ML strategy</div>', unsafe_allow_html=True)
     st.caption("Accuracy, Precision, Recall and F1-score of the best-performing LLM strategy (LLaMA 3.3 70B) and the best-performing ML strategy (Tree-Based Ensemble) on the 1,000 held-out URLs.")
 
@@ -857,8 +810,8 @@ with tab_graph:
         + cm_html() + '</div>'
     )
 
-# ── Tab: Scanner ──────────────────────────────────────────────────
-with tab_scan:
+# ── Section: Scanner ──────────────────────────────────────────────
+elif active_tab == "scan":
     with st.container(border=True, key="input_card"):
         # ── URL Input ─────────────────────────────────────────────
         st.markdown('<div class="card-title">🔗 Target URL</div>', unsafe_allow_html=True)
