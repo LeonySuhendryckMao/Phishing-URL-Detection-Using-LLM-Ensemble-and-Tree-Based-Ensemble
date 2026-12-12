@@ -85,7 +85,7 @@ THEMES = {
         ph_bg="rgba(244,63,94,0.12)", ph_border="rgba(244,63,94,0.35)", ph_text="#fb7185", ph_pill="rgba(244,63,94,0.18)",
         lg_bg="rgba(16,185,129,0.12)", lg_border="rgba(16,185,129,0.35)", lg_text="#34d399", lg_pill="rgba(16,185,129,0.18)",
         expl_bg="rgba(109,139,255,0.10)", loader_bg="rgba(109,139,255,0.12)", loader_border="rgba(109,139,255,0.3)",
-        m1="#6d8bff", m2="#22d3ee", m3="#34d399", m4="#a78bfa", tab_inactive="#b9c2de",
+        m1="#6d8bff", m2="#22d3ee", m3="#34d399", m4="#a78bfa", tab_inactive="#ffffff",
     ),
 }
 if "dark" not in st.session_state:
