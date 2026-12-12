@@ -149,11 +149,37 @@ html, body, .stApp { font-family: 'Outfit', sans-serif; }
 .loader-sub { font-size:12px; color:var(--muted); margin-top:2px; }
 @keyframes spin { to { transform:rotate(360deg); } }
 
-/* Tabs (nav style) */
-.stApp [data-baseweb="tab-list"], .stApp [role="tablist"] { gap:6px; justify-content:center; }
-.stApp button[role="tab"] { background:transparent !important; padding:10px 18px; }
-.stApp button[role="tab"] p { color:var(--tab-inactive) !important; font-weight:600 !important; font-size:14px !important; }
-.stApp button[role="tab"][aria-selected="true"] p { color:var(--accent) !important; }
+/* Tabs — sticky top nav, right-aligned */
+.stApp [data-baseweb="tab-list"], .stApp [role="tablist"] {
+  gap:28px;
+  justify-content:flex-end;
+  position:sticky;
+  top:0;
+  z-index:999;
+  background:var(--bg);
+  padding:14px 4px 12px;
+  margin-bottom:4px;
+  border-bottom:1px solid var(--border);
+}
+.stApp button[role="tab"] { background:transparent !important; padding:6px 2px; }
+/* Target every possible wrapper Streamlit might render the label in
+   (p, span, div) so the color always applies, regardless of Streamlit's
+   internal markup — this is what was making tab labels invisible in dark
+   mode (the old selector only matched <p>, which some versions don't use). */
+.stApp button[role="tab"],
+.stApp button[role="tab"] p,
+.stApp button[role="tab"] span,
+.stApp button[role="tab"] div {
+  color:var(--tab-inactive) !important;
+  font-weight:600 !important;
+  font-size:14px !important;
+}
+.stApp button[role="tab"][aria-selected="true"],
+.stApp button[role="tab"][aria-selected="true"] p,
+.stApp button[role="tab"][aria-selected="true"] span,
+.stApp button[role="tab"][aria-selected="true"] div {
+  color:var(--accent) !important;
+}
 .stApp [data-baseweb="tab-highlight"] { background-color:var(--accent) !important; }
 .stApp [data-baseweb="tab-border"] { background-color:var(--border) !important; }
 
@@ -743,6 +769,11 @@ def _toggle_theme():
 
 st.button("☀️" if st.session_state.dark else "🌙", key="theme_toggle", on_click=_toggle_theme)
 
+# Tabs are created here, before the hero text, so the sticky-top CSS above
+# places them as a nav bar in the top corner of the page instead of
+# centered further down with a big gap below the title.
+tab_scan, tab_perf, tab_graph = st.tabs(["🔍 Scanner", "📊 Performance", "📈 Graphs"])
+
 st.markdown("""
 <div class="hero">
     <div class="hero-badge">🛡️ Research Demo · Binus University</div>
@@ -750,8 +781,6 @@ st.markdown("""
     <p>Enter a URL and select a detection strategy to classify it as phishing or legitimate.</p>
 </div>
 """, unsafe_allow_html=True)
-
-tab_scan, tab_perf, tab_graph = st.tabs(["🔍 Scanner", "📊 Performance", "📈 Graphs"])
 
 # ── Footer (placed right after the tabs so it always renders) ─────
 st.markdown("""
