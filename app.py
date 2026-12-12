@@ -150,30 +150,42 @@ html, body, .stApp { font-family: 'Outfit', sans-serif; }
 @keyframes spin { to { transform:rotate(360deg); } }
 
 /* Tabs (nav style) */
-/* Every selector here is prefixed with [data-testid="stTabs"] (in addition
-   to .stApp) to raise its specificity above Streamlit's own built-in tab
-   styling — without this prefix, Streamlit's default theme color (its red
-   primaryColor) can win the cascade and our color never visibly applies,
-   which is what was happening before. */
+/* Fix (dark mode tab text invisible):
+   Streamlit wraps each tab label inside its own
+   [data-testid="stMarkdownContainer"] + <p>, and its built-in stylesheet
+   sets the text color there with a rule that can beat a plain
+   ".stApp [data-testid=...]" selector even with !important, because the
+   specificity ends up tied or Streamlit's own rule loads later.
+   Repeating ".stApp" several times does not change what it matches (the
+   element either has that class or it doesn't) but it DOES legitimately
+   add extra class-selector weight to our rule's specificity score, which
+   is enough to win the cascade reliably. We also target
+   [data-testid="stMarkdownContainer"] directly, since that's the actual
+   wrapper Streamlit uses for the label text, plus a wildcard * underneath
+   it to catch the <p> or any other element it renders the text in. */
 .stApp [data-testid="stTabs"] [data-baseweb="tab-list"],
 .stApp [data-testid="stTabs"] [role="tablist"] { gap:6px; justify-content:center; }
 .stApp [data-testid="stTabs"] button[role="tab"],
 .stApp [data-testid="stTabs"] button[data-baseweb="tab"] { background:transparent !important; padding:10px 18px; }
-/* Target the button itself plus every possible wrapper Streamlit might put
-   the label text in (p, span, div) so the color reliably applies in dark
-   mode regardless of exactly which element the text ends up in. */
-.stApp [data-testid="stTabs"] button[role="tab"],
-.stApp [data-testid="stTabs"] button[role="tab"] p,
-.stApp [data-testid="stTabs"] button[role="tab"] span,
-.stApp [data-testid="stTabs"] button[role="tab"] div {
+
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"],
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] [data-testid="stMarkdownContainer"],
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] [data-testid="stMarkdownContainer"] p,
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] [data-testid="stMarkdownContainer"] *,
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] p,
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] span,
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"] div {
   color:var(--tab-inactive) !important;
   font-weight:600 !important;
   font-size:14px !important;
 }
-.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"],
-.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
-.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] span,
-.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] div {
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"],
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"],
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"] p,
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"] *,
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] span,
+.stApp.stApp.stApp [data-testid="stTabs"] button[role="tab"][aria-selected="true"] div {
   color:var(--accent) !important;
 }
 .stApp [data-testid="stTabs"] [data-baseweb="tab-highlight"] { background-color:var(--accent) !important; }
@@ -774,6 +786,39 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 tab_scan, tab_perf, tab_graph = st.tabs(["🔍 Scanner", "📊 Performance", "📈 Graphs"])
+
+# ── JS fallback: force-paint tab label colors ──────────────────────
+# Belt-and-suspenders fix for dark mode. If Streamlit's own stylesheet still
+# wins the CSS cascade for the tab label text (e.g. it sets an inline style,
+# which no external !important rule can beat), this script reaches into the
+# PARENT document (this widget itself lives in its own iframe) and sets
+# element.style.color directly, which always wins. It re-applies on every
+# DOM mutation, so it keeps working across tab switches and dark/light toggles.
+components.html(f"""
+<script>
+(function() {{
+  const activeColor   = "{T['accent']}";
+  const inactiveColor = "{T['tab_inactive']}";
+  function paintTabs() {{
+    try {{
+      const doc = window.parent.document;
+      doc.querySelectorAll('[data-testid="stTabs"] button[role="tab"]').forEach(function(btn) {{
+        const color = btn.getAttribute('aria-selected') === 'true' ? activeColor : inactiveColor;
+        btn.style.setProperty('color', color, 'important');
+        btn.querySelectorAll('p, span, div').forEach(function(el) {{
+          el.style.setProperty('color', color, 'important');
+        }});
+      }});
+    }} catch (e) {{ /* no-op */ }}
+  }}
+  paintTabs();
+  try {{
+    const obs = new MutationObserver(paintTabs);
+    obs.observe(window.parent.document.body, {{ childList: true, subtree: true, attributes: true }});
+  }} catch (e) {{ /* no-op */ }}
+}})();
+</script>
+""", height=0)
 
 # ── Footer (placed right after the tabs so it always renders) ─────
 st.markdown("""
