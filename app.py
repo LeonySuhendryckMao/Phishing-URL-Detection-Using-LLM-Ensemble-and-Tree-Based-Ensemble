@@ -608,12 +608,11 @@ PERF_ROWS = [
         ("Ensemble (Max-Confidence)", "RF + DT + XGBoost", 98.90, 99.20, 98.60, 98.90),
     ]),
 ]
+# Only the best-performing strategy from each family is shown in the Graphs
+# tab, to keep the comparison focused (instead of every strategy tested in
+# the paper).
 GRAPH_ROWS = [
-    ("Model-Based Ensemble", 86.00, 93.10, 77.80, 84.70),
     ("Prompt-Based · LLaMA 3.3 70B", 86.70, 94.90, 77.60, 85.40),
-    ("Prompt-Based · GPT-OSS 120B", 81.60, 96.70, 65.40, 78.00),
-    ("Prompt-Based · Qwen 3.6-27B", 73.50, 99.20, 47.40, 64.10),
-    ("Hybrid-Based Ensemble", 74.50, 99.20, 49.40, 65.90),
     ("Tree-Based Ensemble", 98.90, 99.20, 98.60, 98.90),
 ]
 CM_DATA = [
@@ -796,8 +795,8 @@ with tab_perf:
 
 # ── Tab: Graphs ───────────────────────────────────────────────────
 with tab_graph:
-    st.markdown('<div class="section-label">📈 Metric comparison across strategies</div>', unsafe_allow_html=True)
-    st.caption("Accuracy, Precision, Recall and F1-score of each strategy on the 1,000 held-out URLs.")
+    st.markdown('<div class="section-label">📈 Best LLM vs. Best ML strategy</div>', unsafe_allow_html=True)
+    st.caption("Accuracy, Precision, Recall and F1-score of the best-performing LLM strategy (LLaMA 3.3 70B) and the best-performing ML strategy (Tree-Based Ensemble) on the 1,000 held-out URLs.")
 
     render_graphs_cards()
 
