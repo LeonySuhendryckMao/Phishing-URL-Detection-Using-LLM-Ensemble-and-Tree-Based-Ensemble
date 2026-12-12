@@ -13,6 +13,7 @@ import urllib3
 import os
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlparse
+from contextlib import contextmanager
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -171,6 +172,103 @@ html, body, .stApp { font-family: 'Outfit', sans-serif; }
 </style>
 """, unsafe_allow_html=True)
 
+# ── Card / panel / chart CSS ───────────────────────────────────────
+# NOTE: these used to be injected *inside* separate components.html() iframes
+# with a hard-coded pixel height passed from Python. A fixed iframe height
+# can't follow the real content height, so long content got clipped (e.g.
+# "Key Takeaways" in the Performance tab) and short content left a big empty
+# gap below it (e.g. before "Visit this site"). Injecting this CSS once,
+# globally, and rendering the cards with st.markdown() instead of iframes
+# makes them normal page content, so their height always matches their
+# content automatically — no more clipping and no more gaps.
+st.markdown("""
+<style>
+.card { border-radius:20px; padding:1.4rem; }
+.title { font-size:21px; font-weight:700; margin-bottom:4px; }
+.sub { font-size:12.5px; color:var(--muted); margin-bottom:16px; line-height:1.5; }
+.grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px; }
+.m { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px 10px; text-align:center; box-shadow:0 1px 2px var(--shadow); }
+.mv { font-size:20px; font-weight:700; }
+.ml { font-size:10px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; margin-top:2px; }
+.bar { height:5px; background:var(--track); border-radius:99px; margin:8px 0 6px; overflow:hidden; }
+.bar span { display:block; height:100%; border-radius:99px; }
+.md { font-size:9.5px; color:var(--subtle); line-height:1.35; }
+.box { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px 16px; margin-bottom:12px; }
+.box:last-child { margin-bottom:0; }
+.box h4 { font-size:11px; font-weight:600; color:var(--accent); text-transform:uppercase; letter-spacing:0.07em; margin-bottom:8px; }
+.row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--track); font-size:13px; }
+.row:last-of-type { border-bottom:none; }
+.name { font-weight:600; color:var(--text); }
+.r { display:flex; align-items:center; gap:10px; }
+.pill { font-size:11px; font-weight:600; padding:3px 10px; border-radius:99px; white-space:nowrap; }
+.pill.ph { background:var(--ph-pill); color:var(--ph-text); }
+.pill.lg { background:var(--lg-pill); color:var(--lg-text); }
+.conf { font-size:12px; color:var(--muted); white-space:nowrap; }
+.expl { margin-top:10px; padding:10px 12px; background:var(--expl-bg); border-radius:10px; font-size:12px; color:var(--muted); line-height:1.6; }
+.expl b { color:var(--accent); }
+.ref { font-size:12px; color:var(--muted); margin:5px 0; line-height:1.5; }
+.ref a { color:var(--accent); text-decoration:none; font-weight:500; }
+.ref a:hover { text-decoration:underline; }
+
+.panel { display:flex; flex-direction:column; gap:12px; margin-bottom:12px; }
+.panel .box { margin-bottom:0; }
+.sec-sub { font-size:12px; color:var(--muted); margin-bottom:10px; line-height:1.5; }
+table.perf { width:100%; border-collapse:collapse; font-size:13px; }
+table.perf th { text-align:right; font-size:10.5px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; padding:8px; border-bottom:1px solid var(--border); }
+table.perf th:first-child { text-align:left; }
+table.perf td { padding:9px 8px; border-bottom:1px solid var(--track); text-align:right; font-variant-numeric:tabular-nums; color:var(--text); }
+table.perf td:first-child { text-align:left; }
+table.perf tr:last-child td { border-bottom:none; }
+table.perf tr.grp td { background:var(--accent-soft); color:var(--accent); font-size:11px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; text-align:left; }
+.sn { font-weight:600; }
+.sd { display:block; font-size:11px; color:var(--subtle); font-weight:400; margin-top:1px; }
+table.perf td.best { font-weight:700; color:var(--accent); }
+.glossary { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+.g { font-size:12px; color:var(--muted); line-height:1.55; }
+.g b { display:block; color:var(--text); font-size:13px; margin-bottom:2px; }
+.legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--muted); margin-bottom:6px; }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; }
+.brow { padding:10px 0; border-bottom:1px solid var(--track); }
+.brow:last-child { border-bottom:none; }
+.blabel { font-size:13px; font-weight:600; color:var(--text); margin-bottom:6px; }
+.bl { display:flex; align-items:center; gap:8px; margin:3px 0; }
+.bl .track { flex:1; height:8px; background:var(--track); border-radius:99px; overflow:hidden; }
+.bl .track span { display:block; height:100%; border-radius:99px; }
+.bl .val { width:48px; text-align:right; font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.cmgrid { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; }
+.cm h5 { font-size:13px; font-weight:600; color:var(--text); margin-bottom:8px; }
+.cmt { display:grid; grid-template-columns:auto 1fr 1fr; gap:6px; align-items:stretch; }
+.cmh { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; text-align:center; align-self:center; line-height:1.3; }
+.cmc { border-radius:10px; padding:14px 6px; text-align:center; }
+.cmc b { display:block; font-size:20px; }
+.cmc span { font-size:10px; letter-spacing:0.05em; }
+.cmc.ok { background:var(--lg-pill); color:var(--lg-text); }
+.cmc.bad { background:var(--ph-pill); color:var(--ph-text); }
+
+.bc-wrap { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:12px; }
+.bc-card { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px 16px 10px; box-shadow:0 1px 2px var(--shadow); }
+.bc-card h4 { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:700; color:var(--text); margin-bottom:14px; }
+.bc-row { display:flex; gap:8px; }
+.bc-yaxis { display:flex; flex-direction:column; justify-content:space-between; height:230px; padding-bottom:20px; }
+.bc-yaxis span { font-size:9.5px; color:var(--subtle); line-height:1; text-align:right; }
+.bc-area { flex:1; position:relative; height:230px; display:flex; align-items:flex-end; gap:6px;
+  padding-bottom:20px; border-left:1px solid var(--border);
+  background-image: repeating-linear-gradient(to top, var(--track) 0, var(--track) 1px, transparent 1px, transparent 21px);
+  background-position: left bottom 20px; }
+.bc-bar { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; position:relative; }
+.bc-bar .bc-val { font-size:9.5px; font-weight:700; color:var(--text); margin-bottom:4px; white-space:nowrap; }
+.bc-bar .bc-fill { width:62%; border-radius:6px 6px 2px 2px; box-shadow:0 2px 6px var(--shadow); }
+.bc-bar .bc-label { position:absolute; bottom:-20px; left:50%; transform:translateX(-50%) rotate(-18deg); transform-origin:top center; font-size:9px; color:var(--muted); white-space:nowrap; max-width:70px; overflow:hidden; text-overflow:ellipsis; }
+
+@media (max-width:640px) {
+  .grid { grid-template-columns:repeat(2,1fr); }
+  .row { flex-wrap:wrap; }
+  .glossary, .cmgrid { grid-template-columns:1fr; }
+  .bc-wrap { grid-template-columns:1fr; }
+}
+</style>
+""", unsafe_allow_html=True)
+
 # ── Constants ─────────────────────────────────────────────────────
 FEATURE_COLS = [
     'URLLength', 'DomainLength', 'CharContinuationRate',
@@ -196,8 +294,8 @@ LOG_COLS = [
 PAPER_URL   = "https://ieeexplore.ieee.org"
 DATASET_URL = "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset"
 
-LLM_API_URL = "https://openrouter.ai/api/v1/chat/completions"
-LLAMA_MODEL   = "openai/gpt-oss-20b"  #
+LLM_API_URL   = "https://openrouter.ai/api/v1/chat/completions"
+LLAMA_MODEL   = "meta-llama/llama-3.3-70b-instruct"  # OpenRouter model id
 
 PROMPTS = {
     "zero_shot": """You are an assistant that MUST reply in strict JSON (no extra text).
@@ -453,81 +551,8 @@ def llm_ensemble_predict(url, api_key):
         "per_prompt":     per_prompt,
     }
 
-# ── Render result card ────────────────────────────────────────────
-RESULT_CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
-* { box-sizing:border-box; margin:0; padding:0; }
-body { font-family:'Outfit', sans-serif; background:transparent; color:var(--text); }
-.card { border-radius:20px; padding:1.4rem; }
-.title { font-size:21px; font-weight:700; margin-bottom:4px; }
-.sub { font-size:12.5px; color:var(--muted); margin-bottom:16px; line-height:1.5; }
-.grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px; }
-.m { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px 10px; text-align:center; box-shadow:0 1px 2px var(--shadow); }
-.mv { font-size:20px; font-weight:700; }
-.ml { font-size:10px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; margin-top:2px; }
-.bar { height:5px; background:var(--track); border-radius:99px; margin:8px 0 6px; overflow:hidden; }
-.bar span { display:block; height:100%; border-radius:99px; }
-.md { font-size:9.5px; color:var(--subtle); line-height:1.35; }
-.box { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px 16px; margin-bottom:12px; }
-.box:last-child { margin-bottom:0; }
-.box h4 { font-size:11px; font-weight:600; color:var(--accent); text-transform:uppercase; letter-spacing:0.07em; margin-bottom:8px; }
-.row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--track); font-size:13px; }
-.row:last-of-type { border-bottom:none; }
-.name { font-weight:600; color:var(--text); }
-.r { display:flex; align-items:center; gap:10px; }
-.pill { font-size:11px; font-weight:600; padding:3px 10px; border-radius:99px; white-space:nowrap; }
-.pill.ph { background:var(--ph-pill); color:var(--ph-text); }
-.pill.lg { background:var(--lg-pill); color:var(--lg-text); }
-.conf { font-size:12px; color:var(--muted); white-space:nowrap; }
-.expl { margin-top:10px; padding:10px 12px; background:var(--expl-bg); border-radius:10px; font-size:12px; color:var(--muted); line-height:1.6; }
-.expl b { color:var(--accent); }
-.ref { font-size:12px; color:var(--muted); margin:5px 0; line-height:1.5; }
-.ref a { color:var(--accent); text-decoration:none; font-weight:500; }
-.ref a:hover { text-decoration:underline; }
-@media (max-width:560px) { .grid { grid-template-columns:repeat(2,1fr); } .row { flex-wrap:wrap; } }
-"""
-
-# ── Robust iframe auto-height script ───────────────────────────────
-# Streamlit's components.html wrapper sets the iframe height based on the
-# `height=` argument passed from Python, and listens for the official
-# "streamlit:setFrameHeight" postMessage to resize it dynamically.
-# Directly mutating window.frameElement.style.height from inside the iframe
-# does NOT reliably propagate to the wrapper <div> that Streamlit renders
-# around it — which is what caused a big empty gap between the result card
-# and "Visit this site" whenever the actual content was shorter than the
-# `height=` value passed in. Posting the proper message fixes this and keeps
-# the same re-measuring strategy (load/resize/poll/observers) so it also
-# self-corrects the moment a previously-hidden tab becomes visible.
-FIT_JS = """
-<script>
-(function(){
-  function sendHeight(h){
-    try {
-      window.parent.postMessage({ type: "streamlit:setFrameHeight", height: h }, "*");
-    } catch (e) {}
-  }
-  function fit(){
-    try {
-      var h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
-      if (h > 0) { sendHeight(h + 6); }
-    } catch (e) {}
-  }
-  fit();
-  window.addEventListener('load', fit);
-  window.addEventListener('resize', fit);
-  var tries = 0;
-  var iv = setInterval(function(){ fit(); tries++; if (tries > 25) clearInterval(iv); }, 150);
-  if (window.ResizeObserver) { new ResizeObserver(fit).observe(document.body); }
-  if (window.IntersectionObserver) {
-    new IntersectionObserver(function(entries){
-      entries.forEach(function(en){ if (en.isIntersecting) fit(); });
-    }, {threshold: 0}).observe(document.body);
-  }
-})();
-</script>
-"""
-
-def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_html, ref_html, height=480):
+# ── Render result card (now plain markdown, not an iframe) ─────────
+def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_html, ref_html):
     if is_phishing:
         bg, border, tcolor = T["ph_bg"], T["ph_border"], T["ph_text"]
     else:
@@ -548,8 +573,7 @@ def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_h
         + metric(strategy['f1'],   "F1-Score",  "Harmonic mean of Precision and Recall", T["m4"])
     )
 
-    components.html(f"""
-    <style>{RESULT_CSS} :root {{ {ROOT_VARS} }}</style>
+    st.markdown(f"""
     <div class="card" style="background:{bg}; border:1px solid {border};">
         <div class="title" style="color:{tcolor};">{label}</div>
         <div class="sub">{sub_text}</div>
@@ -557,10 +581,7 @@ def render_result(label, is_phishing, strategy, sub_text, detail_title, detail_h
         <div class="box"><h4>{detail_title}</h4>{detail_html}</div>
         <div class="box"><h4 style="color:var(--muted);">📚 References</h4>{ref_html}</div>
     </div>
-    {FIT_JS}
-    """, height=max(height, 300), scrolling=False)
-
-from contextlib import contextmanager
+    """, unsafe_allow_html=True)
 
 @contextmanager
 def loading(text, sub="Please wait..."):
@@ -600,117 +621,8 @@ CM_DATA = [
     ("Tree-Based Ensemble", dict(tp=493, fn=7, fp=4, tn=496)),
 ]
 
-PANEL_CSS = """
-.panel { display:flex; flex-direction:column; gap:12px; }
-.panel .box { margin-bottom:0; }
-.sec-sub { font-size:12px; color:var(--muted); margin-bottom:10px; line-height:1.5; }
-table.perf { width:100%; border-collapse:collapse; font-size:13px; }
-table.perf th { text-align:right; font-size:10.5px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; padding:8px; border-bottom:1px solid var(--border); }
-table.perf th:first-child { text-align:left; }
-table.perf td { padding:9px 8px; border-bottom:1px solid var(--track); text-align:right; font-variant-numeric:tabular-nums; color:var(--text); }
-table.perf td:first-child { text-align:left; }
-table.perf tr:last-child td { border-bottom:none; }
-table.perf tr.grp td { background:var(--accent-soft); color:var(--accent); font-size:11px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; text-align:left; }
-.sn { font-weight:600; }
-.sd { display:block; font-size:11px; color:var(--subtle); font-weight:400; margin-top:1px; }
-table.perf td.best { font-weight:700; color:var(--accent); }
-.glossary { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
-.g { font-size:12px; color:var(--muted); line-height:1.55; }
-.g b { display:block; color:var(--text); font-size:13px; margin-bottom:2px; }
-.legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--muted); margin-bottom:6px; }
-.legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; }
-.brow { padding:10px 0; border-bottom:1px solid var(--track); }
-.brow:last-child { border-bottom:none; }
-.blabel { font-size:13px; font-weight:600; color:var(--text); margin-bottom:6px; }
-.bl { display:flex; align-items:center; gap:8px; margin:3px 0; }
-.bl .track { flex:1; height:8px; background:var(--track); border-radius:99px; overflow:hidden; }
-.bl .track span { display:block; height:100%; border-radius:99px; }
-.bl .val { width:48px; text-align:right; font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
-.cmgrid { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; }
-.cm h5 { font-size:13px; font-weight:600; color:var(--text); margin-bottom:8px; }
-.cmt { display:grid; grid-template-columns:auto 1fr 1fr; gap:6px; align-items:stretch; }
-.cmh { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; text-align:center; align-self:center; line-height:1.3; }
-.cmc { border-radius:10px; padding:14px 6px; text-align:center; }
-.cmc b { display:block; font-size:20px; }
-.cmc span { font-size:10px; letter-spacing:0.05em; }
-.cmc.ok { background:var(--lg-pill); color:var(--lg-text); }
-.cmc.bad { background:var(--ph-pill); color:var(--ph-text); }
-@media (max-width:560px) { .glossary, .cmgrid { grid-template-columns:1fr; } }
-"""
-
-# ── CSS for the four side-by-side "Comparison" bar-chart cards ─────
-BARCHART_CSS = """
-.bc-wrap { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
-.bc-card { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px 16px 10px; box-shadow:0 1px 2px var(--shadow); }
-.bc-card h4 { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:700; color:var(--text); margin-bottom:14px; }
-.bc-row { display:flex; gap:8px; }
-.bc-yaxis { display:flex; flex-direction:column; justify-content:space-between; height:230px; padding-bottom:20px; }
-.bc-yaxis span { font-size:9.5px; color:var(--subtle); line-height:1; text-align:right; }
-.bc-area { flex:1; position:relative; height:230px; display:flex; align-items:flex-end; gap:6px;
-  padding-bottom:20px; border-left:1px solid var(--border);
-  background-image: repeating-linear-gradient(to top, var(--track) 0, var(--track) 1px, transparent 1px, transparent 21px);
-  background-position: left bottom 20px; }
-.bc-bar { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; position:relative; }
-.bc-bar .bc-val { font-size:9.5px; font-weight:700; color:var(--text); margin-bottom:4px; white-space:nowrap; }
-.bc-bar .bc-fill { width:62%; border-radius:6px 6px 2px 2px; box-shadow:0 2px 6px var(--shadow); }
-.bc-bar .bc-label { position:absolute; bottom:-20px; left:50%; transform:translateX(-50%) rotate(-18deg); transform-origin:top center; font-size:9px; color:var(--muted); white-space:nowrap; max-width:70px; overflow:hidden; text-overflow:ellipsis; }
-@media (max-width:560px) { .bc-wrap { grid-template-columns:1fr; } }
-"""
-
-# ── CSS + renderer for the LLM daily-quota card with live countdown ─
-QUOTA_CSS = """
-.quota-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px 16px; margin:10px 0 4px; box-shadow:0 1px 2px var(--shadow); }
-.quota-top { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; font-weight:600; color:var(--text); margin-bottom:8px; }
-.quota-count { color:var(--muted); font-weight:500; }
-.quota-bar { height:6px; background:var(--track); border-radius:99px; overflow:hidden; margin-bottom:8px; }
-.quota-bar span { display:block; height:100%; border-radius:99px; transition:width 0.3s; }
-.quota-sub { font-size:11.5px; color:var(--muted); }
-.quota-sub b { color:var(--accent); font-variant-numeric:tabular-nums; }
-.quota-sub.limit { color:var(--ph-text); }
-"""
-
-def render_llm_quota(used, limit, seconds_left, height=110):
-    remaining = max(0, limit - used)
-    pct = min(100, int(used / limit * 100)) if limit else 0
-    bar_color = T["ph_text"] if remaining == 0 else ("#f59e0b" if remaining <= limit * 0.2 else T["m1"])
-    sub_class = "limit" if remaining == 0 else ""
-    sub_text = (
-        "🚫 Limit tercapai hari ini · reset dalam <b id='cd'>--:--:--</b> (UTC)"
-        if remaining == 0 else
-        f"{remaining} dari {limit} scan tersisa hari ini · reset dalam <b id='cd'>--:--:--</b> (UTC)"
-    )
-    components.html(f"""
-    <style>{QUOTA_CSS} :root {{ {ROOT_VARS} }}</style>
-    <div class="quota-card">
-      <div class="quota-top"><span>📊 Kuota LLM harian</span><span class="quota-count">{used}/{limit} terpakai</span></div>
-      <div class="quota-bar"><span style="width:{pct}%; background:{bar_color};"></span></div>
-      <div class="quota-sub {sub_class}">{sub_text}</div>
-    </div>
-    <script>
-      (function(){{
-        let secs = {seconds_left};
-        const el = document.getElementById('cd');
-        function fmt(s){{
-          s = Math.max(0, s);
-          const h = String(Math.floor(s/3600)).padStart(2,'0');
-          const m = String(Math.floor((s%3600)/60)).padStart(2,'0');
-          const sec = String(s%60).padStart(2,'0');
-          return h+':'+m+':'+sec;
-        }}
-        if (el) el.textContent = fmt(secs);
-        setInterval(function(){{ secs = Math.max(0, secs-1); if (el) el.textContent = fmt(secs); }}, 1000);
-      }})();
-    </script>
-    {FIT_JS}
-    """, height=height, scrolling=False)
-
-
-def render_panel(body_html, height=500):
-    components.html(f"""
-    <style>{RESULT_CSS} {PANEL_CSS} :root {{ {ROOT_VARS} }}</style>
-    <div class="panel">{body_html}</div>
-    {FIT_JS}
-    """, height=max(height, 300), scrolling=False)
+def render_panel(body_html):
+    st.markdown(f'<div class="panel">{body_html}</div>', unsafe_allow_html=True)
 
 def perf_table_html():
     h = '<table class="perf"><thead><tr><th>Strategy</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1-Score</th></tr></thead><tbody>'
@@ -779,12 +691,8 @@ def graphs_cards_html():
     f1_card   = _bc_card_html("⭐", "F1-Score Comparison",  4, T["m4"])
     return f'<div class="bc-wrap">{acc_card}{prec_card}{rec_card}{f1_card}</div>'
 
-def render_graphs_cards(height=700):
-    components.html(f"""
-    <style>{RESULT_CSS} {BARCHART_CSS} :root {{ {ROOT_VARS} }}</style>
-    {graphs_cards_html()}
-    {FIT_JS}
-    """, height=max(height, 300), scrolling=False)
+def render_graphs_cards():
+    st.markdown(graphs_cards_html(), unsafe_allow_html=True)
 
 def visit_option(url, is_phishing):
     if is_phishing:
@@ -792,6 +700,59 @@ def visit_option(url, is_phishing):
         return
     st.link_button("🌐 Visit this site", url, use_container_width=True)
     st.markdown('<div class="visit-note">Opens in a new tab. No detector is 100% accurate — stay careful when entering personal data.</div>', unsafe_allow_html=True)
+
+# ── CSS + renderer for the small LLM daily-quota card with live countdown ──
+# This one stays as components.html() because it needs a running <script>
+# (the live countdown); st.markdown() does not execute <script> tags. Its
+# content is small and fixed, so it isn't exposed to the clipping/gap bug
+# described above.
+QUOTA_CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
+* { box-sizing:border-box; }
+body { margin:0; font-family:'Outfit', sans-serif; background:transparent; color:var(--text); }
+.quota-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px 16px; box-shadow:0 1px 2px var(--shadow); }
+.quota-top { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; font-weight:600; color:var(--text); margin-bottom:8px; }
+.quota-count { color:var(--muted); font-weight:500; }
+.quota-bar { height:6px; background:var(--track); border-radius:99px; overflow:hidden; margin-bottom:8px; }
+.quota-bar span { display:block; height:100%; border-radius:99px; transition:width 0.3s; }
+.quota-sub { font-size:11.5px; color:var(--muted); }
+.quota-sub b { color:var(--accent); font-variant-numeric:tabular-nums; }
+.quota-sub.limit { color:var(--ph-text); }
+"""
+
+def render_llm_quota(used, limit, seconds_left, height=110):
+    remaining = max(0, limit - used)
+    pct = min(100, int(used / limit * 100)) if limit else 0
+    bar_color = T["ph_text"] if remaining == 0 else ("#f59e0b" if remaining <= limit * 0.2 else T["m1"])
+    sub_class = "limit" if remaining == 0 else ""
+    sub_text = (
+        "🚫 Limit tercapai hari ini · reset dalam <b id='cd'>--:--:--</b> (UTC)"
+        if remaining == 0 else
+        f"{remaining} dari {limit} scan tersisa hari ini · reset dalam <b id='cd'>--:--:--</b> (UTC)"
+    )
+    components.html(f"""
+    <style>{QUOTA_CSS} :root {{ {ROOT_VARS} }}</style>
+    <div class="quota-card">
+      <div class="quota-top"><span>📊 Kuota LLM harian</span><span class="quota-count">{used}/{limit} terpakai</span></div>
+      <div class="quota-bar"><span style="width:{pct}%; background:{bar_color};"></span></div>
+      <div class="quota-sub {sub_class}">{sub_text}</div>
+    </div>
+    <script>
+      (function(){{
+        let secs = {seconds_left};
+        const el = document.getElementById('cd');
+        function fmt(s){{
+          s = Math.max(0, s);
+          const h = String(Math.floor(s/3600)).padStart(2,'0');
+          const m = String(Math.floor((s%3600)/60)).padStart(2,'0');
+          const sec = String(s%60).padStart(2,'0');
+          return h+':'+m+':'+sec;
+        }}
+        if (el) el.textContent = fmt(secs);
+        setInterval(function(){{ secs = Math.max(0, secs-1); if (el) el.textContent = fmt(secs); }}, 1000);
+      }})();
+    </script>
+    """, height=height, scrolling=False)
 
 # ── Hero ──────────────────────────────────────────────────────────
 def _toggle_theme():
@@ -830,21 +791,21 @@ with tab_perf:
         '<div class="g"><b>F1-Score</b>Balance between precision and recall (harmonic mean).</div></div></div>'
         '<div class="box"><h4>💡 Key takeaways</h4>'
         '<div class="g">• The tree-based ensemble scores highest, but the paper notes that its near-perfect results may come from data leakage or highly discriminative features in PhiUSIIL, so external validation is still needed.</div>'
-        '<div class="g" style="margin-top:6px;">• The best LLM strategy is conservative: precision (94.90%) is much higher than recall (77.60%), so some phishing URLs are missed. In return, it explains each prediction in natural language.</div></div>',
-        height=620)
+        '<div class="g" style="margin-top:6px;">• The best LLM strategy is conservative: precision (94.90%) is much higher than recall (77.60%), so some phishing URLs are missed. In return, it explains each prediction in natural language.</div></div>'
+    )
 
 # ── Tab: Graphs ───────────────────────────────────────────────────
 with tab_graph:
     st.markdown('<div class="section-label">📈 Metric comparison across strategies</div>', unsafe_allow_html=True)
     st.caption("Accuracy, Precision, Recall and F1-score of each strategy on the 1,000 held-out URLs.")
 
-    render_graphs_cards(height=700)
+    render_graphs_cards()
 
     render_panel(
         '<div class="box"><h4>🧮 Confusion matrices</h4>'
         '<div class="sec-sub">Positive class = phishing. Rows are the actual class, columns the predicted class. Out of 500 phishing URLs, LLaMA 3.3 70B missed 112 (22.4%) while the tree-based ensemble missed 7 (1.4%).</div>'
-        + cm_html() + '</div>',
-        height=420)
+        + cm_html() + '</div>'
+    )
 
 # ── Tab: Scanner ──────────────────────────────────────────────────
 with tab_scan:
@@ -918,7 +879,7 @@ with tab_scan:
                             per_model_html += f"""<div class="row"><span class="name">{m}</span><span class="r">{pill}<span class="conf">Confidence: {v['conf']:.2%}</span></span></div>"""
 
                         render_result(label, is_phishing, strategy, sub_text,
-                                      "📊 Per-Model Prediction", per_model_html, ref_html, height=620)
+                                      "📊 Per-Model Prediction", per_model_html, ref_html)
 
                         visit_option(url, is_phishing)
                     except Exception as e:
@@ -935,7 +896,7 @@ with tab_scan:
                 # LLM Strategy
                 api_key = None
                 try:
-                    api_key = st.secrets["GROQ_API_KEY"]
+                    api_key = st.secrets["OPENROUTER_API_KEY"]
                 except Exception:
                     pass
 
@@ -974,5 +935,5 @@ with tab_scan:
                             per_prompt_html += f"""<div class="expl"><b>💡 Explanation (best prompt):</b><br>{esc(str(explanation))}</div>"""
 
                             render_result(label, is_phishing, strategy, sub_text,
-                                          "📊 Per-Prompt Prediction", per_prompt_html, ref_html, height=700)
+                                          "📊 Per-Prompt Prediction", per_prompt_html, ref_html)
                             visit_option(url, is_phishing)
