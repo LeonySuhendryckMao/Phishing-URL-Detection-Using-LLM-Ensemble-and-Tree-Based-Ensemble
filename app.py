@@ -214,9 +214,9 @@ st.markdown("""
 .panel .box { margin-bottom:0; }
 .sec-sub { font-size:12px; color:var(--muted); margin-bottom:10px; line-height:1.5; }
 table.perf { width:100%; border-collapse:collapse; font-size:13px; }
-table.perf th { text-align:right; font-size:10.5px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; padding:8px; border-bottom:1px solid var(--border); }
+table.perf th { text-align:center; font-size:10.5px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; padding:8px; border-bottom:1px solid var(--border); }
 table.perf th:first-child { text-align:left; }
-table.perf td { padding:9px 8px; border-bottom:1px solid var(--track); text-align:right; font-variant-numeric:tabular-nums; color:var(--text); }
+table.perf td { padding:9px 8px; border-bottom:1px solid var(--track); text-align:center; font-variant-numeric:tabular-nums; color:var(--text); }
 table.perf td:first-child { text-align:left; }
 table.perf tr:last-child td { border-bottom:none; }
 table.perf tr.grp td { background:var(--accent-soft); color:var(--accent); font-size:11px; font-weight:700; letter-spacing:0.07em; text-transform:uppercase; text-align:left; }
