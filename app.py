@@ -294,8 +294,8 @@ LOG_COLS = [
 PAPER_URL   = "https://ieeexplore.ieee.org"
 DATASET_URL = "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset"
 
-LLM_API_URL   = "https://openrouter.ai/api/v1/chat/completions"
-LLAMA_MODEL   = "meta-llama/llama-3.3-70b-instruct"  # OpenRouter model id
+LLM_API_URL   = "https://api.groq.com/openai/v1/chat/completions"
+LLAMA_MODEL   = "openai/gpt-oss-20b"  # Groq model id
 
 PROMPTS = {
     "zero_shot": """You are an assistant that MUST reply in strict JSON (no extra text).
@@ -895,12 +895,12 @@ with tab_scan:
                 # LLM Strategy
                 api_key = None
                 try:
-                    api_key = st.secrets["OPENROUTER_API_KEY"]
+                    api_key = st.secrets["GROQ_API_KEY"]
                 except Exception:
                     pass
 
                 if not api_key:
-                    st.error("OPENROUTER_API_KEY not found in Streamlit Secrets. Please add it in Settings → Secrets.")
+                    st.error("GROQ_API_KEY not found in Streamlit Secrets. Please add it in Settings → Secrets.")
                 elif load_usage().get("count", 0) >= DAILY_LIMIT:
                     st.error(f"🚫 Limit {DAILY_LIMIT} scan LLM/hari sudah tercapai. Coba lagi setelah reset 00:00 UTC.")
                 else:
