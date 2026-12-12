@@ -748,8 +748,8 @@ with st.container(key="tabbar"):
     with nav3:
         st.button("📈 Graphs", key="nav_graph", on_click=_set_tab, args=("graph",), use_container_width=True)
 
-active_tab     = st.session_state.active_tab
-_active_color  = T["accent"]
+active_tab      = st.session_state.active_tab
+_active_color   = T["accent"]
 _inactive_color = T["tab_inactive"]
 st.markdown(f"""
 <style>
@@ -771,14 +771,6 @@ st.markdown(f"""
 .stApp .st-key-nav_{active_tab} button {{ border-bottom:2px solid {_active_color} !important; }}
 .stApp .st-key-nav_{active_tab} button p {{ color:{_active_color} !important; }}
 </style>
-""", unsafe_allow_html=True)
-
-# ── Footer (placed right after the nav so it always renders) ─────
-st.markdown("""
-<div class="footer">
-    Phishing URL Detection · Binus University · 2026<br>
-    Leony Suhendryck Mao · Fernando Luis Gerrard · Samuel Aditya Jimmy Saputra · Ventje Jeremias Lewi Engel
-</div>
 """, unsafe_allow_html=True)
 
 # ── Section: Performance ──────────────────────────────────────────
@@ -940,3 +932,11 @@ elif active_tab == "scan":
                             render_result(label, is_phishing, strategy, sub_text,
                                           "📊 Per-Prompt Prediction", per_prompt_html, ref_html)
                             visit_option(url, is_phishing)
+
+# ── Footer (always at the very bottom, regardless of active tab) ──
+st.markdown("""
+<div class="footer">
+    Phishing URL Detection · Binus University · 2026<br>
+    Leony Suhendryck Mao · Fernando Luis Gerrard · Samuel Aditya Jimmy Saputra · Ventje Jeremias Lewi Engel
+</div>
+""", unsafe_allow_html=True)
